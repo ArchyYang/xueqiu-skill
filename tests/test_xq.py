@@ -115,6 +115,8 @@ class TestBuildJs(unittest.TestCase):
         self.assertEqual(w["page_url"], "https://xueqiu.com/")
         self.assertEqual(w["opts"]["pid"], -1)
         self.assertTrue(w["opts"]["withQuotes"])
+        self.assertTrue(w["fn"].startswith("async () => {"))
+        self.assertTrue(w["script"].endswith("})();"))
 
         q = self._run_build_js_json(["quote", "600519,700.HK,aapl"])
         self.assertEqual(q["page_url"], "https://xueqiu.com/S/SH600519")

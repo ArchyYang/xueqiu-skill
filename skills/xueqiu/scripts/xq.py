@@ -613,8 +613,9 @@ def build_extract_spec(args: argparse.Namespace) -> dict[str, Any]:
 
     helper_src = BROWSER_EXTRACT_JS.read_text(encoding="utf-8")
     opts_json = json.dumps(opts, ensure_ascii=False)
-    script = f"(async () => {{\n{helper_src}\nreturn await xqExtract({opts_json});\n}})();"
-    return {"mode": mode, "page_url": page_url, "opts": opts, "script": script}
+    fn = f"async () => {{\n{helper_src}\nreturn await xqExtract({opts_json});\n}}"
+    script = f"({fn})();"
+    return {"mode": mode, "page_url": page_url, "opts": opts, "fn": fn, "script": script}
 
 
 # ---------------------------------------------------------------------------

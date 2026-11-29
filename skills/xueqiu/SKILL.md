@@ -95,11 +95,16 @@ python3 scripts/xq.py config get
 
 ### Path A2 — Automatic Firefox MCP (`@mozilla/firefox-mcp`)
 
-When Mozilla's official `@mozilla/firefox-mcp` server is configured (`--autoProfile --tools pages snapshot input console script`):
+If the user picks **Firefox** and `@mozilla/firefox-mcp` is not configured yet, **always ask them via multiple-choice picker** which Firefox mode they prefer before editing `mcp_config.json`:
+1. **Attach to existing logged-in Firefox (`--connectExisting --marionettePort 2828`)** — zero extra Firefox windows; user starts Firefox with `--marionette --remote-debugging-port`.
+2. **Isolated persistent profile (`--autoProfile`, optionally `--headless` after logging in once)** — keeps main Firefox untouched; user logs in to `xueqiu.com` once in `~/.firefox-mcp/`.
+3. **1-paste Web Console (Path B)** — zero MCP setup.
+
+When `@mozilla/firefox-mcp` tools are mounted:
 1. **Strict rule:** Never solve, click through, or bypass any CAPTCHA, verification gate, or login wall.
-2. Reuse an existing `https://xueqiu.com` page or navigate to `page_url` (`https://xueqiu.com/...`, without `www.`).
-3. Execute the generated `script` from `xq.py build-js` using the Firefox MCP script evaluation tool.
-4. If the result returns `{ ok: false, reason: "login_required" }`, stop and ask the user to log in to `https://xueqiu.com` once in the persistent `--autoProfile` Firefox window, then retry.
+2. Call `list_pages` and reuse an existing `https://xueqiu.com` tab (or navigate to `page_url` without `www.` so `stock.xueqiu.com` CORS succeeds).
+3. Call `evaluate_script` passing the `fn` string from `xq.py build-js ... --json` (an `async () => { ... }` function) with `timeout: 15000`.
+4. If the result returns `{ ok: false, reason: "login_required" }`, stop and ask the user to log in to `https://xueqiu.com` in Firefox, then retry.
 5. Pass the returned JSON directly to `xq.py render` (Step 3).
 
 ### Path B — 1-Paste DevTools Console (Any Browser Without MCP/Subagent)

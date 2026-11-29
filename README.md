@@ -64,19 +64,28 @@ ln -s /path/to/xueqiu-skill/skills/xueqiu ~/.claude/skills/xueqiu
    - *"/browser Check the latest rebalancing commentary for Cube `ZH123456`."*
 
 ### Option 1B: Automatic Firefox Mode (`@mozilla/firefox-mcp`)
-Works in **Antigravity, Claude Code, Cursor, or any MCP-compatible agent**—add Mozilla's official Firefox MCP server once to your `mcp_config.json` (e.g. `~/.gemini/config/mcp_config.json` for Antigravity):
+Works in **Antigravity, Claude Code, Cursor, or any MCP-compatible agent**—add Mozilla's official Firefox MCP server once to your `mcp_config.json` (e.g. `~/.gemini/config/mcp_config.json` for Antigravity).
+
+**Mode 1 (Recommended — attach to your existing logged-in Firefox, zero extra windows):**
 ```json
 {
   "mcpServers": {
     "firefox": {
       "command": "npx",
-      "args": ["-y", "@mozilla/firefox-mcp@latest", "--autoProfile", "--tools", "pages", "snapshot", "input", "console", "script"]
+      "args": ["-y", "@mozilla/firefox-mcp@latest", "--connectExisting", "--marionettePort", "2828", "--tools", "pages", "snapshot", "input", "console", "script"]
     }
   }
 }
 ```
-1. Log in to [xueqiu.com](https://xueqiu.com) once inside the dedicated `--autoProfile` Firefox window.
-2. Ask your agent directly (*"Check my Xueqiu watchlist"* or *"Pull SH600519 quote, financials, and discussions"*). Zero copy-pasting!
+Start Firefox with remote ports enabled:
+```bash
+/Applications/Firefox.app/Contents/MacOS/firefox --marionette --remote-debugging-port &
+```
+
+**Mode 2 (Isolated persistent profile — keeps your daily Firefox separate):**
+Replace `"--connectExisting", "--marionettePort", "2828"` with `"--autoProfile"` (log in to [xueqiu.com](https://xueqiu.com) once in that window, then optionally add `"--headless"`).
+
+Once connected, just ask your agent directly (*"Check my Xueqiu watchlist"* or *"Pull SH600519 quote, financials, and discussions"*). Zero copy-pasting!
 
 ### Option 2: 1-Paste DevTools Console Workflow (Firefox, Safari, Edge, Brave, Arc, or Any Terminal)
 Works in **any modern browser**—on first run, the Skill asks you to pick your browser from a dropdown and saves your preference (`xq.py config set-browser <browser>`) so you get exact shortcuts for your browser:
