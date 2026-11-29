@@ -28,6 +28,7 @@ from __future__ import annotations
 import argparse
 import html
 import json
+import os
 import re
 import sys
 import urllib.parse
@@ -42,6 +43,54 @@ from typing import Any
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 BROWSER_EXTRACT_JS = SCRIPT_DIR.parent / "references" / "browser_extract.js"
+CONFIG_DIR = Path(os.environ.get("XUEQIU_CONFIG_DIR", Path.home() / ".config" / "xueqiu-skill"))
+CONFIG_FILE = CONFIG_DIR / "config.json"
+FALLBACK_CONFIG_FILE = Path("/tmp/xueqiu-skill-config.json")
+
+BROWSER_META: dict[str, dict[str, Any]] = {
+    "chrome": {
+        "label": "Google Chrome",
+        "supports_browser_subagent": True,
+        "console_shortcut_mac": "Cmd+Opt+J",
+        "console_shortcut_win": "Ctrl+Shift+J",
+        "first_time_note": "For automatic `/browser` mode, enable remote debugging once at chrome://inspect/#remote-debugging.",
+    },
+    "firefox": {
+        "label": "Firefox",
+        "supports_browser_subagent": False,
+        "console_shortcut_mac": "Cmd+Opt+K",
+        "console_shortcut_win": "Ctrl+Shift+K",
+        "first_time_note": "The first time you paste in Firefox Web Console, type `allow pasting` once.",
+    },
+    "safari": {
+        "label": "Safari",
+        "supports_browser_subagent": False,
+        "console_shortcut_mac": "Cmd+Opt+C",
+        "console_shortcut_win": "N/A",
+        "first_time_note": "Enable Safari → Settings → Advanced → 'Show features for web developers' once.",
+    },
+    "edge": {
+        "label": "Microsoft Edge",
+        "supports_browser_subagent": False,
+        "console_shortcut_mac": "Cmd+Opt+J",
+        "console_shortcut_win": "Ctrl+Shift+J",
+        "first_time_note": "Paste in DevTools Console on your logged-in https://xueqiu.com tab.",
+    },
+    "brave": {
+        "label": "Brave",
+        "supports_browser_subagent": False,
+        "console_shortcut_mac": "Cmd+Opt+J",
+        "console_shortcut_win": "Ctrl+Shift+J",
+        "first_time_note": "Paste in DevTools Console on your logged-in https://xueqiu.com tab.",
+    },
+    "arc": {
+        "label": "Arc",
+        "supports_browser_subagent": False,
+        "console_shortcut_mac": "Cmd+Opt+J",
+        "console_shortcut_win": "Ctrl+Shift+J",
+        "first_time_note": "Paste in DevTools Console on your logged-in https://xueqiu.com tab.",
+    },
+}
 
 CST = timezone(timedelta(hours=8))
 
@@ -65,6 +114,68 @@ class AuthError(XqError):
 
 class GateError(XqError):
     exit_code = EXIT_GATE
+
+
+# ---------------------------------------------------------------------------
+# Browser Preference Config (Zero-Secret Local State)
+# ---------------------------------------------------------------------------
+
+def _read_config_file(path: Path) -> dict[str, Any] | None:
+    try:
+        if path.exists():
+            data = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                return data
+    except (PermissionError, OSError, json.JSONDecodeError):
+        return None
+    return None
+
+
+def load_browser_config() -> dict[str, Any]:
+    env_browser = os.environ.get("XUEQIU_BROWSER", "").strip().lower()
+    if env_browser in BROWSER_META:
+        return {
+            "browser": env_browser,
+            "source": "env:XUEQIU_BROWSER",
+            **BROWSER_META[env_browser],
+        }
+    for path in (CONFIG_FILE, FALLBACK_CONFIG_FILE):
+        data = _read_config_file(path)
+        if data and str(data.get("browser", "")).lower() in BROWSER_META:
+            b = str(data["browser"]).lower()
+            return {"browser": b, "source": f"file:{path}", **BROWSER_META[b]}
+    return {
+        "browser": None,
+        "source": "unset",
+        "supported_browsers": list(BROWSER_META.keys()),
+    }
+
+
+def save_browser_config(browser: str) -> dict[str, Any]:
+    b = browser.strip().lower()
+    if b not in BROWSER_META:
+        raise XqError(f"Unsupported browser '{browser}'. Choose from: {', '.join(BROWSER_META)}")
+    payload = json.dumps({"browser": b}, indent=2) + "\n"
+    saved_path = CONFIG_FILE
+    try:
+        CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+        CONFIG_FILE.write_text(payload, encoding="utf-8")
+    except (PermissionError, OSError):
+        saved_path = FALLBACK_CONFIG_FILE
+        FALLBACK_CONFIG_FILE.write_text(payload, encoding="utf-8")
+    return {"browser": b, "saved_to": str(saved_path), **BROWSER_META[b]}
+
+
+def clear_browser_config() -> list[str]:
+    removed: list[str] = []
+    for path in (CONFIG_FILE, FALLBACK_CONFIG_FILE):
+        try:
+            if path.exists():
+                path.unlink()
+                removed.append(str(path))
+        except (PermissionError, OSError):
+            pass
+    return removed
 
 
 # ---------------------------------------------------------------------------
@@ -967,6 +1078,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
+    # config
+    p_cfg = sub.add_parser("config", help="Get or set the user's preferred browser for Xueqiu extraction")
+    cfg_sub = p_cfg.add_subparsers(dest="cfg_cmd", required=True)
+    cfg_sub.add_parser("get", help="Show saved browser preference and DevTools metadata")
+    p_cfg_set = cfg_sub.add_parser("set-browser", help="Save preferred browser (chrome/firefox/safari/edge/brave/arc)")
+    p_cfg_set.add_argument("browser", choices=list(BROWSER_META.keys()))
+    cfg_sub.add_parser("reset", help="Clear saved browser preference")
+
     # parse-url
     p_parse = sub.add_parser("parse-url", help="Parse any Xueqiu URL, ticker, user ID, post ID, or Cube symbol")
     p_parse.add_argument("input", help="Xueqiu URL, ticker, or cube symbol")
@@ -1046,6 +1165,16 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
+        if args.command == "config":
+            if args.cfg_cmd == "get":
+                print(json.dumps(load_browser_config(), ensure_ascii=False, indent=2))
+            elif args.cfg_cmd == "set-browser":
+                print(json.dumps(save_browser_config(args.browser), ensure_ascii=False, indent=2))
+            elif args.cfg_cmd == "reset":
+                removed = clear_browser_config()
+                print(json.dumps({"cleared": removed}, ensure_ascii=False, indent=2))
+            return EXIT_OK
+
         if args.command == "parse-url":
             print(json.dumps(parse_xueqiu_url(args.input), ensure_ascii=False, indent=2))
             return EXIT_OK

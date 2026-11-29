@@ -1,15 +1,51 @@
 import io
 import json
+import os
 import sys
 import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 SCRIPT_DIR = Path(__file__).resolve().parent.parent / "skills" / "xueqiu" / "scripts"
 sys.path.insert(0, str(SCRIPT_DIR))
 
 import xq  # noqa: E402
+
+
+class TestBrowserConfig(unittest.TestCase):
+    def test_config_set_get_reset_and_env_override(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            cfg_dir = Path(td)
+            cfg_file = cfg_dir / "config.json"
+            fb_file = cfg_dir / "fallback.json"
+            with mock.patch.object(xq, "CONFIG_DIR", cfg_dir), \
+                 mock.patch.object(xq, "CONFIG_FILE", cfg_file), \
+                 mock.patch.object(xq, "FALLBACK_CONFIG_FILE", fb_file), \
+                 mock.patch.dict(os.environ, {}, clear=False):
+                os.environ.pop("XUEQIU_BROWSER", None)
+
+                initial = xq.load_browser_config()
+                self.assertIsNone(initial["browser"])
+                self.assertIn("firefox", initial["supported_browsers"])
+
+                saved = xq.save_browser_config("firefox")
+                self.assertEqual(saved["browser"], "firefox")
+                self.assertEqual(saved["console_shortcut_mac"], "Cmd+Opt+K")
+
+                loaded = xq.load_browser_config()
+                self.assertEqual(loaded["browser"], "firefox")
+                self.assertFalse(loaded["supports_browser_subagent"])
+
+                with mock.patch.dict(os.environ, {"XUEQIU_BROWSER": "chrome"}):
+                    overridden = xq.load_browser_config()
+                    self.assertEqual(overridden["browser"], "chrome")
+                    self.assertTrue(overridden["supports_browser_subagent"])
+
+                cleared = xq.clear_browser_config()
+                self.assertEqual(len(cleared), 1)
+                self.assertIsNone(xq.load_browser_config()["browser"])
 
 
 class TestParsingAndNormalization(unittest.TestCase):

@@ -63,18 +63,22 @@ ln -s /path/to/xueqiu-skill/skills/xueqiu ~/.claude/skills/xueqiu
    - *"/browser Archive `https://xueqiu.com/8152922548/298765432` with its top comments as a Markdown knowledge card."*
    - *"/browser Check the latest rebalancing commentary for Cube `ZH123456`."*
 
-### Option 2: 1-Paste DevTools Console Workflow (Any Agent or Terminal)
-No browser automation needed—use `xq.py build-js` + `xq.py render`:
+### Option 2: 1-Paste DevTools Console Workflow (Firefox, Safari, Edge, Brave, Arc, or Any Terminal)
+Works in **any modern browser**—on first run, the Skill asks you to pick your browser from a dropdown and saves your preference (`xq.py config set-browser <browser>`) so you get exact shortcuts for your browser:
 
 ```bash
 XQ="python3 skills/xueqiu/scripts/xq.py"
+
+# Optional: save your preferred browser once (chrome | firefox | safari | edge | brave | arc)
+$XQ config set-browser firefox
 
 # 1. Generate a ready-to-paste snippet for any mode:
 $XQ build-js quote SH600519 | pbcopy
 $XQ build-js stock-posts 600519 --sort reply --pages 2 | pbcopy
 
-# 2. Paste into Chrome DevTools Console on your logged-in https://xueqiu.com tab
-#    (auto-copies compact JSON via copy())
+# 2. Paste into your browser's DevTools Console on your logged-in https://xueqiu.com tab
+#    (Firefox: Cmd+Opt+K, type `allow pasting` once; Safari: Cmd+Opt+C; Chrome/Edge/Brave/Arc: Cmd+Opt+J)
+#    The snippet auto-copies compact JSON via copy().
 
 # 3. Filter, deduplicate, and render cleanly to Markdown (or --format json):
 pbpaste | $XQ render - --heading "SH600519 Research" --min-likes 5 --original-only

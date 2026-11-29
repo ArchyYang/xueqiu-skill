@@ -57,23 +57,44 @@ See [endpoints.md](./references/endpoints.md) for all 12 modes, flags, and marke
 
 ---
 
-## Step 2: Run Extraction in the User's Logged-In Chrome Session
+## Step 2: Select Browser & Run Extraction
 
-### Path A — Automatic Browser Subagent (Default when `/browser` is active)
+First check if the user already has a saved browser preference (sandboxed, offline):
+```bash
+python3 scripts/xq.py config get
+```
+
+### Decision Order
+1. **If `browser` is `chrome` (or unset while the `browser` subagent is active):** Try **Path A (Automatic Browser Subagent)** first.
+   - If Chrome connects cleanly, save `python3 scripts/xq.py config set-browser chrome` silently and proceed.
+   - If `DevToolsActivePort` is missing and no browser preference was saved yet, **do not assume the user uses Chrome**—present the interactive browser picker below!
+2. **If `browser` is unset AND either `/browser` isn't active or Chrome isn't reachable:** Ask the user once using an interactive multiple-choice selector (e.g., `ask_question`, or a concise numbered list if the host agent has no picker tool):
+   - Question: *"Which browser are you logged in to Xueqiu (`xueqiu.com`) with?"*
+   - Options:
+     1. `(Recommended) Google Chrome — Supports automatic /browser mode (chrome://inspect/#remote-debugging) or 1-paste DevTools`
+     2. `Firefox — 1-paste Web Console (Cmd+Opt+K / Ctrl+Shift+K)`
+     3. `Safari — 1-paste Web Inspector Console (Cmd+Opt+C)`
+     4. `Microsoft Edge — 1-paste DevTools Console (Cmd+Opt+J / F12)`
+     5. `Brave — 1-paste DevTools Console (Cmd+Opt+J / F12)`
+     6. `Arc — 1-paste DevTools Console (Cmd+Opt+J)`
+   - Save the user's choice via `python3 scripts/xq.py config set-browser <chrome|firefox|safari|edge|brave|arc>` so they are never asked again (they can change it anytime with `xq.py config reset`).
+3. **If `browser` is already set to a non-Chrome browser (`firefox`, `safari`, `edge`, `brave`, `arc`)** or `/browser` is not active: Go straight to **Path B** tailored specifically to their saved browser's shortcut and one-time tip from `xq.py config get`.
+
+### Path A — Automatic Browser Subagent (Google Chrome + `/browser`)
 
 1. Invoke the `browser` subagent with these strict instructions:
    - **Strict rule:** Do NOT solve, click through, wait out, or bypass any CAPTCHA, verification gate, or login wall. If Chrome remote debugging is unavailable or Xueqiu asks to log in / verify, stop immediately and report it.
    - Check open tabs for `https://xueqiu.com` (note: for `quote`, `kline`, `hot-stocks`, `financials`, and `f10` on `stock.xueqiu.com`, ensure the tab origin is `https://xueqiu.com` **without `www.`** so CORS succeeds cleanly; open `page_url` from `xq.py build-js` if needed).
    - Execute the generated `script` (which uses [browser_extract.js](./references/browser_extract.js) with `slim: true` so responses are compact) in the page context.
    - Return the resulting JSON payload directly (or save inside the workspace if large).
-2. **If Chrome remote debugging is off** (`DevToolsActivePort` missing):
-   - Tell the user to toggle remote debugging ON once at `chrome://inspect/#remote-debugging`, then retry—or offer Path B right away.
+2. **If Chrome remote debugging is off** (`DevToolsActivePort` missing) and the user chose Chrome:
+   - Tell them to toggle remote debugging ON once at `chrome://inspect/#remote-debugging` (then every future `/browser` run is automatic), or offer Path B immediately.
 
-### Path B — DevTools Console Fallback (When `/browser` is not active)
+### Path B — 1-Paste DevTools Console (Firefox, Safari, Edge, Brave, Arc, or non-`/browser` Chrome)
 
-If the `browser` subagent is not available (e.g., `/browser` wasn't invoked in Antigravity, or running in Claude Code / Codex / terminal):
-1. Recommend enabling `/browser` for automatic extraction next time.
-2. Offer the 1-paste fallback: print the snippet from `python3 scripts/xq.py build-js ...` (without `--json`), have the user paste it into Chrome DevTools Console on their logged-in `https://xueqiu.com` tab (it auto-copies the JSON result via `copy(...)`), and pipe it into `xq.py render`:
+1. Print the ready-to-paste snippet from `python3 scripts/xq.py build-js ...` (without `--json`).
+2. Give **only the exact shortcut & note for the user's chosen browser** (returned by `xq.py config get`—e.g. `Cmd+Opt+K` + one-time `allow pasting` for Firefox, `Cmd+Opt+C` for Safari, `Cmd+Opt+J` for Chrome/Edge/Brave/Arc) on their logged-in `https://xueqiu.com` tab.
+3. Running the snippet auto-copies the compact JSON via `copy(...)`; normalize it via:
    ```bash
    pbpaste | python3 scripts/xq.py render - --min-likes 3 --original-only --format md
    ```
