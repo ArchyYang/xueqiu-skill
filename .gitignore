@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+
+# Local secrets & caches
+.env
+.env.*
+cookie
+cookies.txt
+*.cookie
+*.db
+*.sqlite3
+
+# Exports & OS files
+.DS_Store
+tmp/
+*.tmp.json
