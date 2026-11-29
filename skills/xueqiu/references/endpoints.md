@@ -17,12 +17,13 @@ All endpoints are invoked inside the user's already-logged-in `https://xueqiu.co
 | Post ID | Second numeric segment from `/<uid>/<post_id>` | `298765432` |
 | Cube (组合) | `ZH` + digits from `/P/ZH...` | `ZH123456` |
 
-## All 12 Supported `build-js` Modes
+## All 13 Supported `build-js` Modes
 
-### Market & Sentiment (`stock.xueqiu.com`)
+### Watchlist, Market & Sentiment (`stock.xueqiu.com`)
 
 | Mode | Endpoint | Key Flags |
 | :--- | :--- | :--- |
+| `watchlist` | `GET /v5/stock/portfolio/list.json` + `/v5/stock/portfolio/stock/list.json` (+ batch quotes) | `--pid` (`-1` = all stocks), `--count`, `--no-quotes` |
 | `quote` | `GET https://stock.xueqiu.com/v5/stock/quote.json` (or `batch/quote.json`) | Single ticker or comma-separated batch (`SH600519,00700,AAPL`) |
 | `kline` | `GET https://stock.xueqiu.com/v5/stock/chart/kline.json` | `--period` (`day`/`week`/`month`/`60m`/`15m`/`5m`), `--adjust` (`before`/`after`/`normal`), `--count` |
 | `hot-stocks` | `GET https://stock.xueqiu.com/v5/stock/hot_stock/list.json` | `--market` (`global`/`cn`/`hk`/`us`), `--count` |

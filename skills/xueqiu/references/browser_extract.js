@@ -37,6 +37,8 @@ async function xqExtract(opts = {}) {
     statement = "indicator", // financials: indicator|income|balance|cash_flow
     reportType = "all",   // financials: all|Q1|Q2|Q3|Q4
     section = "company",  // f10: company|top_holders
+    pid = -1,             // watchlist: portfolio group id (-1 = all stocks)
+    withQuotes = true,    // watchlist: enrich symbols with live batch quotes
   } = opts;
 
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -179,6 +181,60 @@ async function xqExtract(opts = {}) {
   }
 
   // --- Market & Fundamentals Modes (stock.xueqiu.com) ---
+
+  if (mode === "watchlist") {
+    const groupsRes = await safeFetchJson(
+      "https://stock.xueqiu.com/v5/stock/portfolio/list.json?system=true"
+    );
+    const listRes = await safeFetchJson(
+      `https://stock.xueqiu.com/v5/stock/portfolio/stock/list.json?size=${encodeURIComponent(count || 1000)}&category=1&pid=${encodeURIComponent(pid)}`
+    );
+    if (!listRes.ok) return listRes;
+    const rawStocks = (listRes.data.data && listRes.data.data.stocks) || [];
+    const groups = groupsRes.ok ? ((groupsRes.data.data && groupsRes.data.data.stocks) || []) : [];
+
+    const quoteMap = {};
+    if (withQuotes && rawStocks.length) {
+      const syms = rawStocks.map((s) => s.symbol).filter(Boolean).slice(0, 100);
+      for (let i = 0; i < syms.length; i += 50) {
+        const chunk = syms.slice(i, i + 50).join(",");
+        const qRes = await safeFetchJson(
+          `https://stock.xueqiu.com/v5/stock/batch/quote.json?symbol=${encodeURIComponent(chunk)}&extend=detail`
+        );
+        if (qRes.ok) {
+          const qItems = (qRes.data.data && qRes.data.data.items) || [];
+          for (const qi of qItems) {
+            const q = qi.quote || qi;
+            if (q && q.symbol) quoteMap[q.symbol] = q;
+          }
+        }
+        if (i + 50 < syms.length) await sleep(500);
+      }
+    }
+
+    const stocks = rawStocks.map((s) => {
+      const q = quoteMap[s.symbol] || {};
+      return {
+        symbol: s.symbol,
+        name: s.name || q.name || "",
+        remark: s.remark || "",
+        exchange: s.exchange || "",
+        created: s.created || 0,
+        current: q.current ?? s.current ?? null,
+        percent: q.percent ?? s.percent ?? null,
+        market_capital: q.market_capital ?? null,
+        pe_ttm: q.pe_ttm ?? null,
+        pb: q.pb ?? null,
+        dividend_yield: q.dividend_yield ?? null,
+      };
+    });
+
+    return finish("watchlist", {
+      pid,
+      groups: groups.map((g) => ({ id: g.id, name: g.name, category: g.category })),
+      stocks,
+    });
+  }
 
   if (mode === "quote") {
     const isBatch = symbol.includes(",");

@@ -111,6 +111,11 @@ class TestBuildJs(unittest.TestCase):
         return json.loads(buf.getvalue())
 
     def test_build_js_market_and_fundamentals_modes(self) -> None:
+        w = self._run_build_js_json(["watchlist", "--pid", "-1"])
+        self.assertEqual(w["page_url"], "https://xueqiu.com/")
+        self.assertEqual(w["opts"]["pid"], -1)
+        self.assertTrue(w["opts"]["withQuotes"])
+
         q = self._run_build_js_json(["quote", "600519,700.HK,aapl"])
         self.assertEqual(q["page_url"], "https://xueqiu.com/S/SH600519")
         self.assertEqual(q["opts"]["symbol"], "SH600519,00700,AAPL")
@@ -155,6 +160,34 @@ class TestBuildJs(unittest.TestCase):
 
 class TestRenderMarketAndFundamentals(unittest.TestCase):
     def test_render_quotes_kline_hot_financials_f10(self) -> None:
+        # Watchlist
+        w_raw = {
+            "ok": True,
+            "_source": "xueqiu_browser_extract",
+            "kind": "watchlist",
+            "data": {
+                "pid": -1,
+                "groups": [{"id": -1, "name": "全部", "category": 1}],
+                "stocks": [
+                    {
+                        "symbol": "SH600519",
+                        "name": "贵州茅台",
+                        "current": 1520.0,
+                        "percent": 1.25,
+                        "pe_ttm": 21.5,
+                        "pb": 8.1,
+                        "dividend_yield": 3.6,
+                        "remark": "Core holding",
+                    }
+                ],
+            },
+        }
+        kind, wdata = xq.import_browser_json(w_raw)
+        self.assertEqual(kind, "watchlist")
+        wmd = xq.render_watchlist_md(wdata, "My Watchlist")
+        self.assertIn("Core holding", wmd)
+        self.assertIn("SH600519", wmd)
+
         # Quotes
         q_raw = {
             "ok": True,

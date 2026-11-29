@@ -58,9 +58,15 @@ BROWSER_META: dict[str, dict[str, Any]] = {
     "firefox": {
         "label": "Firefox",
         "supports_browser_subagent": False,
+        "supports_firefox_mcp": True,
         "console_shortcut_mac": "Cmd+Opt+K",
         "console_shortcut_win": "Ctrl+Shift+K",
-        "first_time_note": "The first time you paste in Firefox Web Console, type `allow pasting` once.",
+        "first_time_note": (
+            "For automatic Firefox mode, configure Mozilla's official `@mozilla/firefox-mcp` "
+            "(`--autoProfile --tools pages snapshot input console script`) in mcp_config.json "
+            "and log in to xueqiu.com once in that profile. For manual 1-paste Web Console, "
+            "type `allow pasting` once."
+        ),
     },
     "safari": {
         "label": "Safari",
@@ -501,7 +507,13 @@ def build_extract_spec(args: argparse.Namespace) -> dict[str, Any]:
     }
     page_url = "https://xueqiu.com/"
 
-    if mode == "quote":
+    if mode == "watchlist":
+        opts["pid"] = args.pid
+        opts["count"] = args.count if args.count != 20 else 1000
+        opts["withQuotes"] = not args.no_quotes
+        page_url = "https://xueqiu.com/"
+
+    elif mode == "quote":
         if not args.target:
             raise XqError("quote requires a ticker (or comma-separated tickers) / /S/... URL")
         sym = normalize_symbol(args.target)
@@ -772,6 +784,8 @@ def import_browser_json(raw_data: Any) -> tuple[str, Any]:
     if isinstance(raw_data, dict) and raw_data.get("_source") == "xueqiu_browser_extract":
         kind = raw_data.get("kind", "posts")
         payload = raw_data.get("data")
+        if kind == "watchlist" and isinstance(payload, dict):
+            return "watchlist", payload
         if kind == "quotes" and isinstance(payload, list):
             return "quotes", [normalize_quote(q) for q in payload]
         if kind == "kline" and isinstance(payload, dict):
@@ -869,6 +883,8 @@ def filter_items(
             "post": data["post"],
             "comments": _filter_list(data["comments"], check_likes=True, check_orig=False),
         }
+    if kind == "watchlist" and limit:
+        return {**data, "stocks": (data.get("stocks") or [])[:limit]}
     if kind in ("quotes", "hot_stocks") and limit:
         return data[:limit]
     if kind == "kline" and limit:
@@ -937,6 +953,33 @@ def render_rebalancing_md(events: list[dict[str, Any]], heading: str) -> str:
                 lines.append(f"| {ch['stock_name']} | {ch['stock_symbol']} | {pw} | {tw} | {pr} |")
             lines.append("")
     return "\n".join(lines).rstrip() + "\n"
+
+
+def render_watchlist_md(payload: dict[str, Any], heading: str) -> str:
+    stocks = payload.get("stocks") or []
+    groups = payload.get("groups") or []
+    group_str = ", ".join(f"{g.get('name')} (`{g.get('id')}`)" for g in groups if g.get("name"))
+    lines = [f"# {heading}", f"_Total stocks: {len(stocks)} (pid: {payload.get('pid', -1)})_"]
+    if group_str:
+        lines.append(f"_Groups: {group_str}_")
+    lines.extend(
+        [
+            "",
+            "| # | Symbol | Name | Price | Change % | Market Cap | PE (TTM) | PB | Div Yield | Remark |",
+            "| ---: | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | :--- |",
+        ]
+    )
+    for idx, s in enumerate(stocks, 1):
+        pct = f"{float(s['percent']):+.2f}%" if s.get("percent") is not None else "-"
+        dy = f"{float(s['dividend_yield']):.2f}%" if s.get("dividend_yield") is not None else "-"
+        remark = (s.get("remark") or "").replace("\n", " ").replace("|", "/")
+        lines.append(
+            f"| {idx} | {s.get('symbol') or '-'} | {s.get('name') or '-'} | "
+            f"{s.get('current') if s.get('current') is not None else '-'} | {pct} | "
+            f"{fmt_num(s.get('market_capital'))} | {fmt_num(s.get('pe_ttm'))} | "
+            f"{fmt_num(s.get('pb'))} | {dy} | {remark or '-'} |"
+        )
+    return "\n".join(lines) + "\n"
 
 
 def render_quotes_md(quotes: list[dict[str, Any]], heading: str) -> str:
@@ -1095,6 +1138,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_js.add_argument(
         "mode",
         choices=[
+            "watchlist",
             "quote",
             "kline",
             "hot-stocks",
@@ -1130,6 +1174,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_js.add_argument("--report-type", choices=["all", "Q1", "Q2", "Q3", "Q4"], default="all")
     p_js.add_argument("--section", choices=["company", "top_holders"], default="company", help="F10 section (mode=f10)")
+    p_js.add_argument("--pid", type=int, default=-1, help="Watchlist group ID (-1 = all stocks, mode=watchlist)")
+    p_js.add_argument("--no-quotes", action="store_true", help="Skip live batch quote enrichment (mode=watchlist)")
     p_js.add_argument("--json", action="store_true", help="Output {mode, page_url, opts, script} as JSON")
 
     # render (with import-json alias)
@@ -1201,6 +1247,8 @@ def main(argv: list[str] | None = None) -> int:
             )
             if args.format == "json":
                 out = json.dumps({"kind": kind, "items": filtered}, ensure_ascii=False, indent=2) + "\n"
+            elif kind == "watchlist":
+                out = render_watchlist_md(filtered, args.heading)
             elif kind == "quotes":
                 out = render_quotes_md(filtered, args.heading)
             elif kind == "kline":

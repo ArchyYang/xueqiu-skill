@@ -31,7 +31,8 @@ Run [xq.py](./scripts/xq.py) offline (sandboxed) to normalize the target and bui
 # Parse any Xueqiu URL or ticker (600519 -> SH600519, 700.HK -> 00700, /u/..., /P/ZH...)
 python3 scripts/xq.py parse-url "<url_or_symbol>"
 
-# --- Market & Sentiment ---
+# --- Watchlist, Market & Sentiment ---
+python3 scripts/xq.py build-js watchlist --json
 python3 scripts/xq.py build-js quote SH600519 --json
 python3 scripts/xq.py build-js quote "SH600519,00700,AAPL" --json
 python3 scripts/xq.py build-js kline SH600519 --period day --count 30 --json
@@ -65,32 +66,43 @@ python3 scripts/xq.py config get
 ```
 
 ### Decision Order
-1. **If `browser` is `chrome` (or unset while the `browser` subagent is active):** Try **Path A (Automatic Browser Subagent)** first.
+1. **If `browser` is `firefox` AND Firefox MCP tools (`@mozilla/firefox-mcp`) are mounted:** Go straight to **Path A2 (Automatic Firefox MCP)**.
+2. **If `browser` is `chrome` (or unset while the `browser` subagent is active):** Try **Path A1 (Automatic Chrome Subagent)** first.
    - If Chrome connects cleanly, save `python3 scripts/xq.py config set-browser chrome` silently and proceed.
    - If `DevToolsActivePort` is missing and no browser preference was saved yet, **do not assume the user uses Chrome**—present the interactive browser picker below!
-2. **If `browser` is unset AND either `/browser` isn't active or Chrome isn't reachable:** Ask the user once using an interactive multiple-choice selector (e.g., `ask_question`, or a concise numbered list if the host agent has no picker tool):
+3. **If `browser` is unset AND Firefox MCP tools are mounted:** Use **Path A2 (Automatic Firefox MCP)** and save `python3 scripts/xq.py config set-browser firefox`.
+4. **If `browser` is unset AND no automated browser bridge is active (or Chrome isn't reachable):** Ask the user once using an interactive multiple-choice selector (e.g., `ask_question`, or a concise numbered list if the host agent has no picker tool):
    - Question: *"Which browser are you logged in to Xueqiu (`xueqiu.com`) with?"*
    - Options:
-     1. `(Recommended) Google Chrome — Supports automatic /browser mode (chrome://inspect/#remote-debugging) or 1-paste DevTools`
-     2. `Firefox — 1-paste Web Console (Cmd+Opt+K / Ctrl+Shift+K)`
+     1. `(Recommended) Google Chrome — Automatic /browser mode (chrome://inspect/#remote-debugging) or 1-paste DevTools`
+     2. `Firefox — Automatic via @mozilla/firefox-mcp MCP server, or 1-paste Web Console (Cmd+Opt+K)`
      3. `Safari — 1-paste Web Inspector Console (Cmd+Opt+C)`
      4. `Microsoft Edge — 1-paste DevTools Console (Cmd+Opt+J / F12)`
      5. `Brave — 1-paste DevTools Console (Cmd+Opt+J / F12)`
      6. `Arc — 1-paste DevTools Console (Cmd+Opt+J)`
    - Save the user's choice via `python3 scripts/xq.py config set-browser <chrome|firefox|safari|edge|brave|arc>` so they are never asked again (they can change it anytime with `xq.py config reset`).
-3. **If `browser` is already set to a non-Chrome browser (`firefox`, `safari`, `edge`, `brave`, `arc`)** or `/browser` is not active: Go straight to **Path B** tailored specifically to their saved browser's shortcut and one-time tip from `xq.py config get`.
+5. **If `browser` is set to Firefox without Firefox MCP mounted, or to Safari/Edge/Brave/Arc:** Go straight to **Path B** tailored specifically to their saved browser's shortcut and one-time note from `xq.py config get`.
 
-### Path A — Automatic Browser Subagent (Google Chrome + `/browser`)
+### Path A1 — Automatic Chrome Subagent (Google Chrome + `/browser`)
 
 1. Invoke the `browser` subagent with these strict instructions:
    - **Strict rule:** Do NOT solve, click through, wait out, or bypass any CAPTCHA, verification gate, or login wall. If Chrome remote debugging is unavailable or Xueqiu asks to log in / verify, stop immediately and report it.
-   - Check open tabs for `https://xueqiu.com` (note: for `quote`, `kline`, `hot-stocks`, `financials`, and `f10` on `stock.xueqiu.com`, ensure the tab origin is `https://xueqiu.com` **without `www.`** so CORS succeeds cleanly; open `page_url` from `xq.py build-js` if needed).
+   - Check open tabs for `https://xueqiu.com` (note: for `watchlist`, `quote`, `kline`, `hot-stocks`, `financials`, and `f10` on `stock.xueqiu.com`, ensure the tab origin is `https://xueqiu.com` **without `www.`** so CORS succeeds cleanly; open `page_url` from `xq.py build-js` if needed).
    - Execute the generated `script` (which uses [browser_extract.js](./references/browser_extract.js) with `slim: true` so responses are compact) in the page context.
    - Return the resulting JSON payload directly (or save inside the workspace if large).
 2. **If Chrome remote debugging is off** (`DevToolsActivePort` missing) and the user chose Chrome:
    - Tell them to toggle remote debugging ON once at `chrome://inspect/#remote-debugging` (then every future `/browser` run is automatic), or offer Path B immediately.
 
-### Path B — 1-Paste DevTools Console (Firefox, Safari, Edge, Brave, Arc, or non-`/browser` Chrome)
+### Path A2 — Automatic Firefox MCP (`@mozilla/firefox-mcp`)
+
+When Mozilla's official `@mozilla/firefox-mcp` server is configured (`--autoProfile --tools pages snapshot input console script`):
+1. **Strict rule:** Never solve, click through, or bypass any CAPTCHA, verification gate, or login wall.
+2. Reuse an existing `https://xueqiu.com` page or navigate to `page_url` (`https://xueqiu.com/...`, without `www.`).
+3. Execute the generated `script` from `xq.py build-js` using the Firefox MCP script evaluation tool.
+4. If the result returns `{ ok: false, reason: "login_required" }`, stop and ask the user to log in to `https://xueqiu.com` once in the persistent `--autoProfile` Firefox window, then retry.
+5. Pass the returned JSON directly to `xq.py render` (Step 3).
+
+### Path B — 1-Paste DevTools Console (Any Browser Without MCP/Subagent)
 
 1. Print the ready-to-paste snippet from `python3 scripts/xq.py build-js ...` (without `--json`).
 2. Give **only the exact shortcut & note for the user's chosen browser** (returned by `xq.py config get`—e.g. `Cmd+Opt+K` + one-time `allow pasting` for Firefox, `Cmd+Opt+C` for Safari, `Cmd+Opt+J` for Chrome/Edge/Brave/Arc) on their logged-in `https://xueqiu.com` tab.

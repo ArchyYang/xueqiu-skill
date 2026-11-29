@@ -3,13 +3,13 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB.svg)](https://www.python.org/)
 [![Dependencies: Zero](https://img.shields.io/badge/Dependencies-Zero-brightgreen.svg)](#)
-[![Modes: 12](https://img.shields.io/badge/Xueqiu%20Modes-12-orange.svg)](#quick-start)
+[![Modes: 13](https://img.shields.io/badge/Xueqiu%20Modes-13-orange.svg)](#quick-start)
 
-An open-source, scalable **Agent Skill + zero-dependency Python CLI** for researching **Xueqiu (雪球)**—covering **market quotes, K-line charts, trending stocks, financial statements, F10 profiles, stock discussions, KOL timelines, long-form columns, post comments, keyword search, and Cube (组合) rebalancing commentary**.
+An open-source, scalable **Agent Skill + zero-dependency Python CLI** for researching **Xueqiu (雪球)**—covering **your personal watchlist (自选股), market quotes, K-line charts, trending stocks, financial statements, F10 profiles, stock discussions, KOL timelines, long-form columns, post comments, keyword search, and Cube (组合) rebalancing commentary**.
 
 | Domain | Modes | What You Get |
 | :--- | :--- | :--- |
-| **Market & Sentiment** | `quote`, `kline`, `hot-stocks` | Single/batch quotes (PE/PB/PS/dividend yield/52W), historical OHLCV bars, CN/HK/US/Global trending lists |
+| **Watchlist & Market** | `watchlist`, `quote`, `kline`, `hot-stocks` | Your personal 自选股 groups + remarks + live quotes, single/batch valuation (PE/PB/PS/dividend yield/52W), OHLCV K-lines, CN/HK/US/Global hot lists |
 | **Fundamentals & F10** | `financials`, `f10` | Indicators, income/balance/cash-flow statements (`cn`/`hk`/`us` auto-detected), company profile & top holders |
 | **Social & Columns** | `stock-posts`, `user-posts`, `user-articles`, `post`, `post-comments`, `search-posts` | Ticker discussions, KOL timelines, long-form articles, nested comments, keyword search, spam dedup |
 | **Portfolios (Cubes)** | `cube-rebalancing` | Cube (`ZH...`) weight shifts, trade prices, and manager rebalancing commentary |
@@ -19,7 +19,7 @@ Older Xueqiu libraries (`pysnowball`, `xueqiu-api`) rely on manually copying `xq
 
 **`xueqiu-skill`** takes a cleaner, browser-session-first approach that scales across all of Xueqiu:
 - **Zero manual cookie copying** — runs directly inside your already-logged-in Chrome tab via your agent's browser session (or a 1-paste Chrome DevTools Console fallback).
-- **Full-Xueqiu coverage (12 modes)** — combine **market data + financials + F10** (`quote`, `kline`, `hot-stocks`, `financials`, `f10`) with **social intelligence & Cubes** (`stock-posts`, `user-posts`, `user-articles`, `post`, `post-comments`, `search-posts`, `cube-rebalancing`).
+- **Full-Xueqiu coverage (13 modes)** — combine **personal watchlist + market data + financials + F10** (`watchlist`, `quote`, `kline`, `hot-stocks`, `financials`, `f10`) with **social intelligence & Cubes** (`stock-posts`, `user-posts`, `user-articles`, `post`, `post-comments`, `search-posts`, `cube-rebalancing`).
 - **Zero dependencies & 100% offline CLI** — `xq.py` uses Python 3.10+ stdlib only to normalize URLs/tickers, build ready-to-run JS snippets (`build-js`), deduplicate copy-paste spam, filter noise, and render clean Markdown or JSON (`render`).
 - **Cross-agent compatible** — follows the standard `skills/<name>/SKILL.md` layout (Antigravity, Claude Code, Codex, Cursor, `npx skills`).
 
@@ -63,6 +63,21 @@ ln -s /path/to/xueqiu-skill/skills/xueqiu ~/.claude/skills/xueqiu
    - *"/browser Archive `https://xueqiu.com/8152922548/298765432` with its top comments as a Markdown knowledge card."*
    - *"/browser Check the latest rebalancing commentary for Cube `ZH123456`."*
 
+### Option 1B: Automatic Firefox Mode (`@mozilla/firefox-mcp`)
+Works in **Antigravity, Claude Code, Cursor, or any MCP-compatible agent**—add Mozilla's official Firefox MCP server once to your `mcp_config.json` (e.g. `~/.gemini/config/mcp_config.json` for Antigravity):
+```json
+{
+  "mcpServers": {
+    "firefox": {
+      "command": "npx",
+      "args": ["-y", "@mozilla/firefox-mcp@latest", "--autoProfile", "--tools", "pages", "snapshot", "input", "console", "script"]
+    }
+  }
+}
+```
+1. Log in to [xueqiu.com](https://xueqiu.com) once inside the dedicated `--autoProfile` Firefox window.
+2. Ask your agent directly (*"Check my Xueqiu watchlist"* or *"Pull SH600519 quote, financials, and discussions"*). Zero copy-pasting!
+
 ### Option 2: 1-Paste DevTools Console Workflow (Firefox, Safari, Edge, Brave, Arc, or Any Terminal)
 Works in **any modern browser**—on first run, the Skill asks you to pick your browser from a dropdown and saves your preference (`xq.py config set-browser <browser>`) so you get exact shortcuts for your browser:
 
@@ -84,9 +99,10 @@ $XQ build-js stock-posts 600519 --sort reply --pages 2 | pbcopy
 pbpaste | $XQ render - --heading "SH600519 Research" --min-likes 5 --original-only
 ```
 
-All 12 `build-js` modes:
+All 13 `build-js` modes:
 ```bash
-# Market & Sentiment
+# Watchlist, Market & Sentiment
+$XQ build-js watchlist
 $XQ build-js quote "SH600519,00700,AAPL"
 $XQ build-js kline 600519 --period day --count 30
 $XQ build-js hot-stocks --market cn --count 20
@@ -121,7 +137,7 @@ xueqiu-skill/
 │       ├── scripts/
 │       │   └── xq.py                       # Zero-dependency offline CLI (parse-url, build-js, render)
 │       └── references/
-│           ├── browser_extract.js          # In-tab Chrome extractor (12 modes, slimmed payloads)
+│           ├── browser_extract.js          # In-tab browser extractor (13 modes, slimmed payloads)
 │           ├── endpoints.md                # All Xueqiu endpoints, flags & symbol conventions
 │           └── output_templates.md         # Bull/Bear, KOL Digest, Knowledge Card, Cube templates
 └── tests/
