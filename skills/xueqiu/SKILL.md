@@ -93,10 +93,11 @@ If the `browser` subagent is not available (e.g., `/browser` wasn't invoked in A
    (`xq.py render` accepts raw JSON or fenced ` ```json ... ``` ` blocks, deduplicates by ID and copy-paste spam, and exits with `2` for `login_required` or `3` for `gated`.)
 2. **Combine data + social when doing deep stock research:** Pair `quote` + `financials` (for valuation/earnings baseline) with `stock-posts` + `post-comments` (for bull/bear catalysts and channel checks).
 3. **Structure the deliverable** using [output_templates.md](./references/output_templates.md):
-   - Ticker research → *Template 1: Ticker Bull vs. Bear Research Brief* (enriched with Quote/Financials snapshot when fetched)
+   - Ticker research → *Template 1: Full Ticker Research Brief* (Quote/Financials snapshot + Bull/Bear synthesis)
    - KOL / user tracking → *Template 2: KOL / Investor Timeline Digest*
    - Single post / column archive → *Template 3: Single Post / Column Knowledge Card*
    - Cube tracking → *Template 4: Cube Rebalancing & Commentary Log*
+   - Market pulse / trending tickers → *Template 5: Market Pulse & Trending Stocks*
 4. **Preserve citations:** Link every social claim to its author and exact Xueqiu URL, and clearly separate verified financial metrics from unverified community rumors.
 
 ---

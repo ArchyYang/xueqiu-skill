@@ -4,14 +4,19 @@ Use these templates when synthesizing Xueqiu quotes, financials, posts, columns,
 
 ---
 
-## Template 1: Ticker Bull vs. Bear Research Brief
+## Template 1: Full Ticker Research Brief (Quote + Financials + Bull/Bear)
 
 ```markdown
-# <Ticker Name> (<SYMBOL>) — Xueqiu Discussion Brief
+# <Ticker Name> (<SYMBOL>) — Xueqiu Research Brief
 
 - **Window / Sample:** <N> posts analyzed (sorted by `<time|reply>`, min likes: `<k>`, captured <YYYY-MM-DD>)
 - **Overall Sentiment Tilt:** <Bullish / Bearish / Divided / Cautious>
-- **Signal Quality Note:** <Brief note on noise filtered out — e.g. short-term price chatter vs. fundamental posts>
+- **Signal Quality Note:** <Brief note on noise filtered out — e.g. copy-paste spam vs. fundamental threads>
+
+## 0. Market & Valuation Snapshot *(include when `quote` / `financials` fetched)*
+| Price | Change % | Market Cap | PE (TTM) | PB | Div Yield | 52W Range |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| <price> | <chg%> | <mcap> | <pe> | <pb> | <dy%> | <low–high> |
 
 ## 1. Key Catalysts & Themes Right Now
 - **<Theme 1>:** <1–2 sentence summary> ([Author](<post_url>))
@@ -106,4 +111,21 @@ Use these templates when synthesizing Xueqiu quotes, financials, posts, columns,
 ### <Date> (<Status>)
 - **Manager Note:** <commentary or "(no note)">
 - **Changes:** `<Stock> (<Symbol>): <prev>% → <target>% @ <price>`
+```
+
+---
+
+## Template 5: Market Pulse & Trending Stocks (`hot-stocks` + Batch `quote`)
+
+```markdown
+# Xueqiu Market Pulse — <Market: Global / CN / HK / US> (<YYYY-MM-DD>)
+
+## Top Trending Tickers
+| Rank | Symbol | Name | Price | Change % | Heat | Sector / Catalyst |
+| ---: | :--- | :--- | ---: | ---: | ---: | :--- |
+| 1 | <SYM> | <Name> | <Price> | <Chg%> | <Heat> | <Brief catalyst from top posts> |
+
+## Sector Concentration & Sentiment Themes
+- **<Theme 1>:** ...
+- **<Theme 2>:** ...
 ```

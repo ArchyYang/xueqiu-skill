@@ -1,6 +1,18 @@
 # Xueqiu Skill (雪球全栈 Agent Skill)
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
+[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB.svg)](https://www.python.org/)
+[![Dependencies: Zero](https://img.shields.io/badge/Dependencies-Zero-brightgreen.svg)](#)
+[![Modes: 12](https://img.shields.io/badge/Xueqiu%20Modes-12-orange.svg)](#quick-start)
+
 An open-source, scalable **Agent Skill + zero-dependency Python CLI** for researching **Xueqiu (雪球)**—covering **market quotes, K-line charts, trending stocks, financial statements, F10 profiles, stock discussions, KOL timelines, long-form columns, post comments, keyword search, and Cube (组合) rebalancing commentary**.
+
+| Domain | Modes | What You Get |
+| :--- | :--- | :--- |
+| **Market & Sentiment** | `quote`, `kline`, `hot-stocks` | Single/batch quotes (PE/PB/PS/dividend yield/52W), historical OHLCV bars, CN/HK/US/Global trending lists |
+| **Fundamentals & F10** | `financials`, `f10` | Indicators, income/balance/cash-flow statements (`cn`/`hk`/`us` auto-detected), company profile & top holders |
+| **Social & Columns** | `stock-posts`, `user-posts`, `user-articles`, `post`, `post-comments`, `search-posts` | Ticker discussions, KOL timelines, long-form articles, nested comments, keyword search, spam dedup |
+| **Portfolios (Cubes)** | `cube-rebalancing` | Cube (`ZH...`) weight shifts, trade prices, and manager rebalancing commentary |
 
 ### Why This Architecture?
 Older Xueqiu libraries (`pysnowball`, `xueqiu-api`) rely on manually copying `xq_a_token` cookies into raw HTTP scripts—which now routinely hit **Aliyun WAF HTML verification pages** on `xueqiu.com` social endpoints and break whenever tokens expire.
