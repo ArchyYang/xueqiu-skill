@@ -1,0 +1,109 @@
+---
+name: xueqiu
+description: >-
+  Full-stack Xueqiu (雪球) research skill covering market quotes, K-line charts,
+  hot/trending stocks, financial statements & F10 profiles, stock discussions,
+  KOL/user timelines, long-form columns, post comments, keyword search, and
+  Cube (组合) rebalancing commentary. Use whenever the user shares a xueqiu.com
+  URL (/S/..., /u/..., /<uid>/<post_id>, /P/ZH...) or asks to pull Xueqiu
+  quotes, valuations, financials, trending tickers, investor discussions,
+  KOL digests, article archives, or Cube rebalancing logs.
+---
+
+# Xueqiu Skill (雪球全栈研究技能)
+
+Scalable, browser-session-first workflow for researching **all of Xueqiu (雪球)**—combining **market data, fundamentals/F10, trending sentiment, social discussions, KOL timelines, columns, and Cubes (组合)**—with **zero manual cookie copying** and a 100% offline/sandbox-safe Python companion CLI ([xq.py](./scripts/xq.py)).
+
+## Core Principles
+
+1. **Always use the user's real Chrome session—never raw HTTP cookie scraping.** Xueqiu's social endpoints (`xueqiu.com/query/v1/...`, `xueqiu.com/v4/statuses/...`) sit behind Aliyun WAF (`acw_tc`), which serves HTML verification pages to plain HTTP clients even with copied cookies. Use the canonical origin `https://xueqiu.com` (without `www.`) so both `xueqiu.com` social endpoints and `stock.xueqiu.com` market/financial endpoints work seamlessly.
+2. **Never bypass anti-bot gates, CAPTCHAs, or login walls.** If Xueqiu prompts to log in or shows a verification challenge (`ok: false`, `reason: "login_required" | "gated"`), **stop immediately** and report it to the user.
+3. **Keep `xq.py` strictly inside the sandbox.** [xq.py](./scripts/xq.py) makes zero network requests and stores zero secrets—it handles URL/ticker normalization, JS snippet generation (`build-js`), deduplication/filtering, and Markdown/JSON rendering (`render`).
+4. **Cross-check social claims against fundamentals & price.** One of the biggest advantages of a unified Xueqiu skill is pairing `quote` / `financials` / `kline` with `stock-posts` + `post-comments` so investor claims can be grounded in actual valuation and financial metrics.
+
+---
+
+## Step 1: Parse Input & Generate the Browser Extraction Snippet
+
+Run [xq.py](./scripts/xq.py) offline (sandboxed) to normalize the target and build a self-contained JS snippet + canonical `page_url`:
+
+```bash
+# Parse any Xueqiu URL or ticker (600519 -> SH600519, 700.HK -> 00700, /u/..., /P/ZH...)
+python3 scripts/xq.py parse-url "<url_or_symbol>"
+
+# --- Market & Sentiment ---
+python3 scripts/xq.py build-js quote SH600519 --json
+python3 scripts/xq.py build-js quote "SH600519,00700,AAPL" --json
+python3 scripts/xq.py build-js kline SH600519 --period day --count 30 --json
+python3 scripts/xq.py build-js hot-stocks --market cn --count 20 --json
+
+# --- Fundamentals & F10 ---
+python3 scripts/xq.py build-js financials SH600519 --statement indicator --count 8 --json
+python3 scripts/xq.py build-js financials SH600519 --statement income --report-type Q4 --count 6 --json
+python3 scripts/xq.py build-js f10 SH600519 --section company --json
+python3 scripts/xq.py build-js f10 SH600519 --section top_holders --json
+
+# --- Social, Columns & Cubes ---
+python3 scripts/xq.py build-js stock-posts SH600519 --sort reply --pages 2 --json
+python3 scripts/xq.py build-js user-posts "https://xueqiu.com/u/8152922548" --pages 2 --json
+python3 scripts/xq.py build-js user-articles 8152922548 --pages 1 --json
+python3 scripts/xq.py build-js post "https://xueqiu.com/8152922548/298765432" --include-comments --json
+python3 scripts/xq.py build-js post-comments "https://xueqiu.com/8152922548/298765432" --pages 2 --json
+python3 scripts/xq.py build-js search-posts "出海 产能" --symbol SZ300750 --sort reply --json
+python3 scripts/xq.py build-js cube-rebalancing ZH123456 --pages 1 --json
+```
+
+See [endpoints.md](./references/endpoints.md) for all 12 modes, flags, and market/symbol conventions.
+
+---
+
+## Step 2: Run Extraction in the User's Logged-In Chrome Session
+
+### Path A — Automatic Browser Subagent (Default when `/browser` is active)
+
+1. Invoke the `browser` subagent with these strict instructions:
+   - **Strict rule:** Do NOT solve, click through, wait out, or bypass any CAPTCHA, verification gate, or login wall. If Chrome remote debugging is unavailable or Xueqiu asks to log in / verify, stop immediately and report it.
+   - Check open tabs for `https://xueqiu.com` (note: for `quote`, `kline`, `hot-stocks`, `financials`, and `f10` on `stock.xueqiu.com`, ensure the tab origin is `https://xueqiu.com` **without `www.`** so CORS succeeds cleanly; open `page_url` from `xq.py build-js` if needed).
+   - Execute the generated `script` (which uses [browser_extract.js](./references/browser_extract.js) with `slim: true` so responses are compact) in the page context.
+   - Return the resulting JSON payload directly (or save inside the workspace if large).
+2. **If Chrome remote debugging is off** (`DevToolsActivePort` missing):
+   - Tell the user to toggle remote debugging ON once at `chrome://inspect/#remote-debugging`, then retry—or offer Path B right away.
+
+### Path B — DevTools Console Fallback (When `/browser` is not active)
+
+If the `browser` subagent is not available (e.g., `/browser` wasn't invoked in Antigravity, or running in Claude Code / Codex / terminal):
+1. Recommend enabling `/browser` for automatic extraction next time.
+2. Offer the 1-paste fallback: print the snippet from `python3 scripts/xq.py build-js ...` (without `--json`), have the user paste it into Chrome DevTools Console on their logged-in `https://xueqiu.com` tab (it auto-copies the JSON result via `copy(...)`), and pipe it into `xq.py render`:
+   ```bash
+   pbpaste | python3 scripts/xq.py render - --min-likes 3 --original-only --format md
+   ```
+
+---
+
+## Step 3: Normalize, Filter & Synthesize
+
+1. Normalize and filter the captured JSON locally (sandboxed):
+   ```bash
+   python3 scripts/xq.py render /tmp/xq_export.json \
+     --heading "SH600519 Research" \
+     --min-likes 3 \
+     --original-only \
+     --format md
+   ```
+   (`xq.py render` accepts raw JSON or fenced ` ```json ... ``` ` blocks, deduplicates by ID and copy-paste spam, and exits with `2` for `login_required` or `3` for `gated`.)
+2. **Combine data + social when doing deep stock research:** Pair `quote` + `financials` (for valuation/earnings baseline) with `stock-posts` + `post-comments` (for bull/bear catalysts and channel checks).
+3. **Structure the deliverable** using [output_templates.md](./references/output_templates.md):
+   - Ticker research → *Template 1: Ticker Bull vs. Bear Research Brief* (enriched with Quote/Financials snapshot when fetched)
+   - KOL / user tracking → *Template 2: KOL / Investor Timeline Digest*
+   - Single post / column archive → *Template 3: Single Post / Column Knowledge Card*
+   - Cube tracking → *Template 4: Cube Rebalancing & Commentary Log*
+4. **Preserve citations:** Link every social claim to its author and exact Xueqiu URL, and clearly separate verified financial metrics from unverified community rumors.
+
+---
+
+## Verification Checklist
+
+- [ ] No raw cookie or credentials requested, stored, or printed anywhere.
+- [ ] Login walls or WAF gates (`ok: false`) stopped cleanly with zero bypass attempts.
+- [ ] `xq.py` ran strictly inside the sandbox (zero network calls).
+- [ ] Every social claim cites an author + Xueqiu post URL from captured data.

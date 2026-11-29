@@ -1,16 +1,22 @@
 // browser_extract.js — Zero-setup Chrome session extractor for Xueqiu (雪球).
 // Runs inside the user's already-logged-in https://xueqiu.com tab (via browser
-// subagent / Chrome remote debugging, or DevTools Console).
+// subagent / Chrome remote debugging, or Chrome DevTools Console).
+//
+// Supports full-Xueqiu workflows:
+//   Social & Cubes:  post, stock-posts, user-posts, user-articles,
+//                    post-comments, search-posts, cube-rebalancing
+//   Market & Data:   quote, kline, hot-stocks
+//   Fundamentals:    financials, f10
 //
 // Strict rule: Never solves or bypasses CAPTCHAs, verification gates, or login
 // walls. If the tab is logged out or gated, it returns { ok: false, reason }.
 //
 // Output is directly consumable by:
-//   python3 scripts/xq.py import-json <file_or_-> --format md
+//   python3 scripts/xq.py render <file_or_-> --format md
 
 async function xqExtract(opts = {}) {
   const {
-    mode = "post", // "post" | "stock-posts" | "user-posts" | "user-articles" | "post-comments" | "search-posts" | "cube-rebalancing"
+    mode = "post",
     symbol = "",
     userId = "",
     postId = "",
@@ -24,6 +30,13 @@ async function xqExtract(opts = {}) {
     delayMs = 1200,
     includeComments = false,
     slim = true,
+    // Market / fundamentals options
+    period = "day",       // kline: day|week|month|quarter|year|60m|30m|15m|5m|1m
+    adjust = "before",    // kline: before|after|normal
+    market = "cn",        // financials/f10: cn|hk|us ; hot-stocks: global|cn|hk|us
+    statement = "indicator", // financials: indicator|income|balance|cash_flow
+    reportType = "all",   // financials: all|Q1|Q2|Q3|Q4
+    section = "company",  // f10: company|top_holders
   } = opts;
 
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -108,11 +121,23 @@ async function xqExtract(opts = {}) {
     }
     if (kind === "comments") return (data || []).map((c) => slimComment(c));
     if (kind === "rebalancing") return (data || []).map((r) => slimRebalancing(r));
-    return (data || []).map((s) => slimStatus(s));
+    if (kind === "posts") return (data || []).map((s) => slimStatus(s));
+    return data;
   }
 
   async function safeFetchJson(url) {
-    const res = await fetch(url, { credentials: "include" });
+    let res;
+    try {
+      res = await fetch(url, { credentials: "include" });
+    } catch (err) {
+      return {
+        ok: false,
+        reason: "cors_or_network",
+        origin: location.origin,
+        error: String(err),
+        hint: "Ensure the tab is on https://xueqiu.com (without 'www.') for stock.xueqiu.com endpoints.",
+      };
+    }
     const ct = (res.headers.get("content-type") || "").toLowerCase();
     const text = await res.text();
     if (res.status === 401) {
@@ -132,15 +157,98 @@ async function xqExtract(opts = {}) {
     } catch {
       return { ok: false, reason: "invalid_json", status: res.status, preview: text.slice(0, 200) };
     }
-    if (data && data.error_code) {
+    if (data && data.error_code && String(data.error_code) !== "0") {
       const desc = String(data.error_description || data.error || "");
-      const isAuth = /登录|token/i.test(desc) || ["400016", "400012", "20001", "20002"].includes(String(data.error_code));
-      return { ok: false, reason: isAuth ? "login_required" : "gated", error_code: data.error_code, error_description: desc };
+      const isAuth =
+        /登录|token/i.test(desc) ||
+        ["400016", "400012", "20001", "20002"].includes(String(data.error_code));
+      return {
+        ok: false,
+        reason: isAuth ? "login_required" : "gated",
+        error_code: data.error_code,
+        error_description: desc,
+      };
     }
     return { ok: true, data };
   }
 
-  // Mode 1: Current open post / column page (no extra network call for body)
+  function finish(kind, data) {
+    const payload = { ok: true, _source: "xueqiu_browser_extract", kind, data: maybeSlim(kind, data) };
+    if (typeof copy === "function") copy(JSON.stringify(payload, null, 2));
+    return payload;
+  }
+
+  // --- Market & Fundamentals Modes (stock.xueqiu.com) ---
+
+  if (mode === "quote") {
+    const isBatch = symbol.includes(",");
+    const url = isBatch
+      ? `https://stock.xueqiu.com/v5/stock/batch/quote.json?symbol=${encodeURIComponent(symbol)}&extend=detail`
+      : `https://stock.xueqiu.com/v5/stock/quote.json?symbol=${encodeURIComponent(symbol)}&extend=detail`;
+    const r = await safeFetchJson(url);
+    if (!r.ok) return r;
+    const d = r.data.data || r.data;
+    const items = isBatch ? (d.items || []) : [d];
+    return finish("quotes", items);
+  }
+
+  if (mode === "kline") {
+    const begin = Date.now();
+    const url =
+      `https://stock.xueqiu.com/v5/stock/chart/kline.json` +
+      `?symbol=${encodeURIComponent(symbol)}&begin=${begin}` +
+      `&period=${encodeURIComponent(period)}&type=${encodeURIComponent(adjust)}` +
+      `&count=${-Math.abs(Number(count) || 30)}&indicator=kline,pe,pb,ps`;
+    const r = await safeFetchJson(url);
+    if (!r.ok) return r;
+    return finish("kline", r.data.data || r.data);
+  }
+
+  if (mode === "hot-stocks") {
+    const typeMap = { global: 10, us: 11, cn: 12, hk: 13 };
+    const t = typeMap[String(market).toLowerCase()] || 10;
+    const url = `https://stock.xueqiu.com/v5/stock/hot_stock/list.json?size=${encodeURIComponent(count)}&type=${t}&_type=${t}`;
+    const r = await safeFetchJson(url);
+    if (!r.ok) return r;
+    const d = r.data.data || r.data;
+    return finish("hot_stocks", d.items || d.list || []);
+  }
+
+  if (mode === "financials") {
+    const mkt = String(market || "cn").toLowerCase();
+    const stmt = String(statement || "indicator").toLowerCase();
+    const url =
+      `https://stock.xueqiu.com/v5/stock/finance/${encodeURIComponent(mkt)}/${encodeURIComponent(stmt)}.json` +
+      `?symbol=${encodeURIComponent(symbol)}&type=${encodeURIComponent(reportType)}&is_detail=true&count=${encodeURIComponent(count)}`;
+    const r = await safeFetchJson(url);
+    if (!r.ok) return r;
+    return finish("financials", {
+      symbol,
+      market: mkt,
+      statement: stmt,
+      data: r.data.data || r.data,
+    });
+  }
+
+  if (mode === "f10") {
+    const mkt = String(market || "cn").toLowerCase();
+    const sec = String(section || "company").toLowerCase();
+    const url =
+      sec === "top_holders"
+        ? `https://stock.xueqiu.com/v5/stock/f10/${encodeURIComponent(mkt)}/top_holders.json?symbol=${encodeURIComponent(symbol)}&circula=0`
+        : `https://stock.xueqiu.com/v5/stock/f10/${encodeURIComponent(mkt)}/company.json?symbol=${encodeURIComponent(symbol)}`;
+    const r = await safeFetchJson(url);
+    if (!r.ok) return r;
+    return finish("f10", {
+      symbol,
+      market: mkt,
+      section: sec,
+      data: r.data.data || r.data,
+    });
+  }
+
+  // --- Social & Cube Modes (xueqiu.com) ---
+
   if (mode === "post") {
     let status = window.SNOWMAN_STATUS || window.__INITIAL_STATE__?.status || null;
     if (!status || !status.id) {
@@ -166,17 +274,9 @@ async function xqExtract(opts = {}) {
     }
     const kind = includeComments ? "post_with_comments" : "post";
     const rawData = includeComments ? { post: status, comments } : status;
-    const payload = {
-      ok: true,
-      _source: "xueqiu_browser_extract",
-      kind,
-      data: maybeSlim(kind, rawData),
-    };
-    if (typeof copy === "function") copy(JSON.stringify(payload, null, 2));
-    return payload;
+    return finish(kind, rawData);
   }
 
-  // Paginated JSON endpoints
   const maxPages = Math.max(1, Math.min(Number(pages) || 1, 5));
   const collected = [];
   let kind = "posts";
@@ -215,14 +315,13 @@ async function xqExtract(opts = {}) {
     if (page < maxPages) await sleep(delayMs);
   }
 
-  const payload = { ok: true, _source: "xueqiu_browser_extract", kind, data: maybeSlim(kind, collected) };
-  if (typeof copy === "function") copy(JSON.stringify(payload, null, 2));
-  return payload;
+  return finish(kind, collected);
 }
 
 // Examples:
-// await xqExtract({ mode: "post", includeComments: true });
+// await xqExtract({ mode: "quote", symbol: "SH600519" });
+// await xqExtract({ mode: "kline", symbol: "SH600519", period: "day", count: 30 });
+// await xqExtract({ mode: "hot-stocks", market: "cn", count: 20 });
+// await xqExtract({ mode: "financials", symbol: "SH600519", market: "cn", statement: "indicator", count: 8 });
+// await xqExtract({ mode: "f10", symbol: "SH600519", market: "cn", section: "company" });
 // await xqExtract({ mode: "stock-posts", symbol: "SH600519", sort: "reply", pages: 2 });
-// await xqExtract({ mode: "user-posts", userId: "8152922548", pages: 2 });
-// await xqExtract({ mode: "search-posts", query: "出海", symbol: "SZ300750" });
-// await xqExtract({ mode: "cube-rebalancing", cubeSymbol: "ZH123456" });

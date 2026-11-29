@@ -1,6 +1,6 @@
-# Output Templates for Xueqiu Social Research
+# Output Templates for Xueqiu Research
 
-Use these templates when synthesizing raw Xueqiu posts, columns, comments, or cube rebalancing events into decision-ready research artifacts.
+Use these templates when synthesizing Xueqiu quotes, financials, posts, columns, comments, or cube rebalancing events into decision-ready research artifacts.
 
 ---
 

@@ -1,15 +1,15 @@
-# Xueqiu Social Toolkit (雪球社区研究 Skill)
+# Xueqiu Skill (雪球全栈 Agent Skill)
 
-An open-source **Agent Skill + zero-dependency Python companion CLI** for researching **Xueqiu (雪球)** social discussions, KOL/user timelines, long-form columns, post comments, keyword searches, and Cube (组合) rebalancing commentary.
+An open-source, scalable **Agent Skill + zero-dependency Python CLI** for researching **Xueqiu (雪球)**—covering **market quotes, K-line charts, trending stocks, financial statements, F10 profiles, stock discussions, KOL timelines, long-form columns, post comments, keyword search, and Cube (组合) rebalancing commentary**.
 
-### Why Browser-Session-First?
-Unlike older Xueqiu libraries (`pysnowball`, `xueqiu-api`) that focused on market quotes years ago, Xueqiu's social endpoints (`xueqiu.com/query/v1/...`, `xueqiu.com/v4/statuses/...`) now sit behind **Aliyun WAF**, which serves HTML verification pages to raw Python/Node HTTP requests even when valid cookies are copied in.
+### Why This Architecture?
+Older Xueqiu libraries (`pysnowball`, `xueqiu-api`) rely on manually copying `xq_a_token` cookies into raw HTTP scripts—which now routinely hit **Aliyun WAF HTML verification pages** on `xueqiu.com` social endpoints and break whenever tokens expire.
 
-Instead of fighting WAFs or copying cookies by hand:
-- **Zero manual cookie copying** — reads directly inside your already-logged-in Chrome tab via your agent's browser session (or a 1-paste DevTools Console snippet).
-- **Zero dependencies & 100% offline CLI** — `xq.py` uses Python 3.10+ stdlib only to parse URLs/tickers, build ready-to-run JS extraction snippets (`build-js`), and filter/deduplicate/render captured JSON into clean Markdown (`render`).
-- **Social-first workflows** — built-in templates for Bull-vs-Bear Ticker Briefs, KOL Digests, Post/Article Knowledge Cards (with top comments), and Cube Rebalancing Logs.
-- **Cross-agent compatible** — standard `skills/<name>/SKILL.md` layout (Antigravity, Claude Code, Codex, Cursor, `npx skills`).
+**`xueqiu-skill`** takes a cleaner, browser-session-first approach that scales across all of Xueqiu:
+- **Zero manual cookie copying** — runs directly inside your already-logged-in Chrome tab via your agent's browser session (or a 1-paste Chrome DevTools Console fallback).
+- **Full-Xueqiu coverage (12 modes)** — combine **market data + financials + F10** (`quote`, `kline`, `hot-stocks`, `financials`, `f10`) with **social intelligence & Cubes** (`stock-posts`, `user-posts`, `user-articles`, `post`, `post-comments`, `search-posts`, `cube-rebalancing`).
+- **Zero dependencies & 100% offline CLI** — `xq.py` uses Python 3.10+ stdlib only to normalize URLs/tickers, build ready-to-run JS snippets (`build-js`), deduplicate copy-paste spam, filter noise, and render clean Markdown or JSON (`render`).
+- **Cross-agent compatible** — follows the standard `skills/<name>/SKILL.md` layout (Antigravity, Claude Code, Codex, Cursor, `npx skills`).
 
 ---
 
@@ -17,24 +17,24 @@ Instead of fighting WAFs or copying cookies by hand:
 
 ### Via `skills` CLI (Cross-Agent)
 ```bash
-npx skills add ArchyYang/xueqiu-social-toolkit
+npx skills add ArchyYang/xueqiu-skill
 ```
 
 ### Workspace Skill (Antigravity / Codex `.agents/skills`)
 ```bash
-git clone https://github.com/ArchyYang/xueqiu-social-toolkit.git
+git clone https://github.com/ArchyYang/xueqiu-skill.git
 mkdir -p /path/to/your-workspace/.agents/skills
-ln -s /path/to/xueqiu-social-toolkit/skills/xueqiu-social-toolkit \
-  /path/to/your-workspace/.agents/skills/xueqiu-social-toolkit
+ln -s /path/to/xueqiu-skill/skills/xueqiu \
+  /path/to/your-workspace/.agents/skills/xueqiu
 ```
 
 ### Global Personal Skill
 ```bash
 # Antigravity
-ln -s /path/to/xueqiu-social-toolkit/skills/xueqiu-social-toolkit ~/.gemini/skills/xueqiu-social-toolkit
+ln -s /path/to/xueqiu-skill/skills/xueqiu ~/.gemini/skills/xueqiu
 
 # Claude Code
-ln -s /path/to/xueqiu-social-toolkit/skills/xueqiu-social-toolkit ~/.claude/skills/xueqiu-social-toolkit
+ln -s /path/to/xueqiu-skill/skills/xueqiu ~/.claude/skills/xueqiu
 ```
 
 ---
@@ -45,29 +45,43 @@ ln -s /path/to/xueqiu-social-toolkit/skills/xueqiu-social-toolkit ~/.claude/skil
 1. Stay logged in to [xueqiu.com](https://xueqiu.com) in Chrome.
 2. Enable Chrome remote debugging once at `chrome://inspect/#remote-debugging`.
 3. Ask your agent directly (with `/browser`):
-   - *"/browser What are Xueqiu investors saying about SH600519 right now? Give me a bull-vs-bear brief."*
-   - *"/browser Digest Xueqiu user `8152922548`'s posts since 2026-01-01 and summarize their ticker stances."*
+   - *"/browser Pull SH600519 quote, recent financials, and top Xueqiu discussions—give me a bull-vs-bear research brief."*
+   - *"/browser Show today's top 20 hot CN stocks on Xueqiu."*
+   - *"/browser Digest Xueqiu user `8152922548`'s posts and articles since 2026-01-01."*
    - *"/browser Archive `https://xueqiu.com/8152922548/298765432` with its top comments as a Markdown knowledge card."*
-   - *"/browser Summarize the latest rebalancing commentary for Cube `ZH123456`."*
+   - *"/browser Check the latest rebalancing commentary for Cube `ZH123456`."*
 
 ### Option 2: 1-Paste DevTools Console Workflow (Any Agent or Terminal)
-No browser automation needed—just use `xq.py build-js` + `xq.py render`:
+No browser automation needed—use `xq.py build-js` + `xq.py render`:
 
 ```bash
-XQ="python3 skills/xueqiu-social-toolkit/scripts/xq.py"
+XQ="python3 skills/xueqiu/scripts/xq.py"
 
-# 1. Generate a ready-to-paste snippet for your target ticker/user/post/cube:
+# 1. Generate a ready-to-paste snippet for any mode:
+$XQ build-js quote SH600519 | pbcopy
 $XQ build-js stock-posts 600519 --sort reply --pages 2 | pbcopy
 
-# 2. Paste into Chrome DevTools Console on your logged-in xueqiu.com tab
-#    (it auto-copies the JSON result via copy())
+# 2. Paste into Chrome DevTools Console on your logged-in https://xueqiu.com tab
+#    (auto-copies compact JSON via copy())
 
 # 3. Filter, deduplicate, and render cleanly to Markdown (or --format json):
-pbpaste | $XQ render - --heading "SH600519 Discussions" --min-likes 5 --original-only
+pbpaste | $XQ render - --heading "SH600519 Research" --min-likes 5 --original-only
 ```
 
-All supported `build-js` modes:
+All 12 `build-js` modes:
 ```bash
+# Market & Sentiment
+$XQ build-js quote "SH600519,00700,AAPL"
+$XQ build-js kline 600519 --period day --count 30
+$XQ build-js hot-stocks --market cn --count 20
+
+# Fundamentals & F10
+$XQ build-js financials 600519 --statement indicator --count 8
+$XQ build-js financials 600519 --statement income --report-type Q4 --count 6
+$XQ build-js f10 600519 --section company
+$XQ build-js f10 600519 --section top_holders
+
+# Social, Columns & Cubes
 $XQ build-js stock-posts 600519 --sort reply --pages 2
 $XQ build-js user-posts "https://xueqiu.com/u/8152922548" --pages 2
 $XQ build-js user-articles 8152922548 --pages 1
@@ -82,17 +96,17 @@ $XQ build-js cube-rebalancing ZH123456 --pages 1
 ## Repository Structure
 
 ```text
-xueqiu-social-toolkit/
+xueqiu-skill/
 ├── README.md
 ├── LICENSE
 ├── skills/
-│   └── xueqiu-social-toolkit/
+│   └── xueqiu/
 │       ├── SKILL.md                        # Agent skill runbook
 │       ├── scripts/
 │       │   └── xq.py                       # Zero-dependency offline CLI (parse-url, build-js, render)
 │       └── references/
-│           ├── browser_extract.js          # In-tab Chrome extractor (all 7 modes)
-│           ├── endpoints.md                # Xueqiu social endpoints & symbol conventions
+│           ├── browser_extract.js          # In-tab Chrome extractor (12 modes, slimmed payloads)
+│           ├── endpoints.md                # All Xueqiu endpoints, flags & symbol conventions
 │           └── output_templates.md         # Bull/Bear, KOL Digest, Knowledge Card, Cube templates
 └── tests/
     └── test_xq.py                          # Unit tests (zero network required)
@@ -104,7 +118,7 @@ xueqiu-social-toolkit/
 
 ```bash
 python3 -m unittest discover -s tests -v
-node --check skills/xueqiu-social-toolkit/references/browser_extract.js
+node --check skills/xueqiu/references/browser_extract.js
 ```
 
 ---
@@ -114,7 +128,7 @@ node --check skills/xueqiu-social-toolkit/references/browser_extract.js
 - For **personal research and educational use** with your own authenticated Xueqiu account.
 - Intentionally contains **no** CAPTCHA solving, WAF evasion, or anti-bot bypass mechanisms. If Xueqiu prompts for login or verification, the extractor stops cleanly.
 - Keep pagination modest (`pages <= 5`, polite pacing built in) and respect Xueqiu's Terms of Service and authors' copyrights.
-- Not affiliated with Xueqiu (雪球). Nothing synthesized from social discussions constitutes investment advice.
+- Not affiliated with Xueqiu (雪球). Nothing synthesized constitutes investment advice.
 
 ## License
 

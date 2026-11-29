@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """
 xq.py — Zero-dependency, 100% offline/sandbox-safe companion CLI for the
-Xueqiu Social Toolkit skill.
+Xueqiu (雪球) Agent Skill (`ArchyYang/xueqiu-skill`).
 
-Xueqiu (雪球) protects its social endpoints (xueqiu.com/query/v1/...,
-xueqiu.com/v4/statuses/...) behind Aliyun WAF, which rejects raw HTTP clients
-even with copied cookies. This CLI pairs with the user's already-logged-in
-Chrome browser session (via the agent's browser subagent or Chrome DevTools
-Console):
+Supports all Xueqiu research domains via the user's logged-in Chrome session
+(browser subagent or DevTools Console):
+  - Social & Cubes:  post, stock-posts, user-posts, user-articles,
+                     post-comments, search-posts, cube-rebalancing
+  - Market & Hot:    quote (single/batch), kline, hot-stocks
+  - Fundamentals:    financials (indicator/income/balance/cash_flow), f10
 
+Commands:
   1. `parse-url` — Normalize any Xueqiu URL, ticker, user ID, post ID, or Cube.
   2. `build-js`  — Generate a ready-to-run JS snippet (`xqExtract`) + target URL.
   3. `render`    — Filter, deduplicate, and render captured JSON to Markdown/JSON.
@@ -76,6 +78,7 @@ def parse_xueqiu_url(value: str) -> dict[str, Any]:
         "raw": raw,
         "kind": "unknown",
         "symbol": None,
+        "market": None,
         "user_id": None,
         "post_id": None,
         "cube_symbol": None,
@@ -87,15 +90,14 @@ def parse_xueqiu_url(value: str) -> dict[str, Any]:
         path = parsed.path.strip("/")
         parts = [p for p in path.split("/") if p]
 
-        # https://xueqiu.com/S/SH600519
         if len(parts) >= 2 and parts[0].upper() == "S":
             sym = normalize_symbol(parts[1])
             result["kind"] = "stock"
             result["symbol"] = sym
+            result["market"] = infer_market(sym)
             result["page_url"] = f"https://xueqiu.com/S/{sym}"
             return result
 
-        # https://xueqiu.com/P/ZH123456
         if len(parts) >= 2 and parts[0].upper() == "P":
             csym = parts[1].upper()
             result["kind"] = "cube"
@@ -103,14 +105,12 @@ def parse_xueqiu_url(value: str) -> dict[str, Any]:
             result["page_url"] = f"https://xueqiu.com/P/{csym}"
             return result
 
-        # https://xueqiu.com/u/1234567890
         if len(parts) >= 2 and parts[0].lower() == "u" and parts[1].isdigit():
             result["kind"] = "user"
             result["user_id"] = parts[1]
             result["page_url"] = f"https://xueqiu.com/u/{parts[1]}"
             return result
 
-        # https://xueqiu.com/1234567890/298765432
         if len(parts) >= 2 and parts[0].isdigit() and parts[1].isdigit():
             result["kind"] = "post"
             result["user_id"] = parts[0]
@@ -118,7 +118,6 @@ def parse_xueqiu_url(value: str) -> dict[str, Any]:
             result["page_url"] = f"https://xueqiu.com/{parts[0]}/{parts[1]}"
             return result
 
-        # https://xueqiu.com/1234567890
         if len(parts) == 1 and parts[0].isdigit():
             result["kind"] = "user"
             result["user_id"] = parts[0]
@@ -128,7 +127,6 @@ def parse_xueqiu_url(value: str) -> dict[str, Any]:
         result["page_url"] = raw
         return result
 
-    # Bare cube symbol (ZH...)
     if re.match(r"^ZH\d+$", raw, re.IGNORECASE):
         csym = raw.upper()
         result["kind"] = "cube"
@@ -136,32 +134,29 @@ def parse_xueqiu_url(value: str) -> dict[str, Any]:
         result["page_url"] = f"https://xueqiu.com/P/{csym}"
         return result
 
-    # Bare prefixed stock symbol, 6-digit China code, or HK/US ticker
     if (
         re.match(r"^(SH|SZ|BJ)\d{6}$", raw, re.IGNORECASE)
         or re.match(r"^\d{6}(\.(SH|SZ|BJ))?$", raw, re.IGNORECASE)
         or re.match(r"^\d{1,5}\.HK$", raw, re.IGNORECASE)
+        or re.match(r"^\d{5}$", raw)
         or re.match(r"^[A-Za-z]{1,5}(\.[A-Za-z])?$", raw)
     ):
         sym = normalize_symbol(raw)
         result["kind"] = "stock"
         result["symbol"] = sym
+        result["market"] = infer_market(sym)
         result["page_url"] = f"https://xueqiu.com/S/{sym}"
-        return result
-
-    # Bare 5-digit HK ticker (e.g. 00700)
-    if re.match(r"^\d{5}$", raw):
-        result["kind"] = "stock"
-        result["symbol"] = raw
-        result["page_url"] = f"https://xueqiu.com/S/{raw}"
         return result
 
     return result
 
 
 def normalize_symbol(value: str) -> str:
-    """Normalize a stock ticker or Xueqiu stock URL to Xueqiu symbol format."""
+    """Normalize a stock ticker (or comma-separated batch) / Xueqiu URL."""
     raw = value.strip()
+    if "," in raw and not re.match(r"^https?://", raw, re.IGNORECASE):
+        return ",".join(normalize_symbol(part) for part in raw.split(",") if part.strip())
+
     if re.match(r"^https?://", raw, re.IGNORECASE):
         parsed = parse_xueqiu_url(raw)
         if parsed["symbol"]:
@@ -189,6 +184,16 @@ def normalize_symbol(value: str) -> str:
         return m_hk.group(1).zfill(5)
 
     return sym
+
+
+def infer_market(symbol: str) -> str:
+    """Infer Xueqiu finance/f10 market code ('cn', 'hk', 'us') from symbol."""
+    sym = symbol.split(",")[0].strip().upper()
+    if re.match(r"^(SH|SZ|BJ)\d{6}$", sym):
+        return "cn"
+    if re.match(r"^\d{5}$", sym):
+        return "hk"
+    return "us"
 
 
 def normalize_user_id(value: str) -> str:
@@ -225,7 +230,7 @@ def normalize_cube_symbol(value: str) -> str:
 
 
 # ---------------------------------------------------------------------------
-# HTML -> Clean Markdown / Text Converter
+# HTML -> Clean Markdown / Text Converter & Formatting Helpers
 # ---------------------------------------------------------------------------
 
 class _XueqiuHTMLConverter(HTMLParser):
@@ -317,14 +322,14 @@ def html_to_markdown(raw_html: str | None) -> str:
     return conv.get_text()
 
 
-def format_timestamp(ms_or_sec: int | float | None) -> str:
+def format_timestamp(ms_or_sec: int | float | None, date_only: bool = False) -> str:
     if not ms_or_sec:
         return ""
     ts = float(ms_or_sec)
     if ts > 1e12:
         ts /= 1000.0
     dt = datetime.fromtimestamp(ts, tz=CST)
-    return dt.strftime("%Y-%m-%d %H:%M CST")
+    return dt.strftime("%Y-%m-%d") if date_only else dt.strftime("%Y-%m-%d %H:%M CST")
 
 
 def parse_since_ms(since_str: str | None) -> int | None:
@@ -337,12 +342,45 @@ def parse_since_ms(since_str: str | None) -> int | None:
         raise XqError(f"Invalid --since date '{since_str}'; expected YYYY-MM-DD.") from exc
 
 
+def fmt_num(val: Any, suffix: str = "") -> str:
+    if val is None or val == "":
+        return "-"
+    try:
+        num = float(val)
+    except (TypeError, ValueError):
+        return str(val)
+    abs_n = abs(num)
+    if abs_n >= 1e12:
+        return f"{num / 1e12:.2f}T{suffix}"
+    if abs_n >= 1e9:
+        return f"{num / 1e9:.2f}B{suffix}"
+    if abs_n >= 1e8:
+        return f"{num / 1e8:.2f}亿{suffix}"
+    if abs_n >= 1e6:
+        return f"{num / 1e6:.2f}M{suffix}"
+    return f"{num:.2f}{suffix}"
+
+
+def _fin_val(cell: Any) -> str:
+    """Format a Xueqiu finance `[value, yoy_pct]` pair cleanly."""
+    if isinstance(cell, list) and cell:
+        v = fmt_num(cell[0])
+        if len(cell) > 1 and cell[1] is not None:
+            try:
+                yoy = float(cell[1]) * 100
+                return f"{v} ({yoy:+.1f}%)"
+            except (TypeError, ValueError):
+                pass
+        return v
+    return fmt_num(cell)
+
+
 # ---------------------------------------------------------------------------
 # Browser Snippet Builder (`build-js`)
 # ---------------------------------------------------------------------------
 
 def build_extract_spec(args: argparse.Namespace) -> dict[str, Any]:
-    """Build target page_url + xqExtract options dict for a given CLI mode."""
+    """Build canonical target page_url (https://xueqiu.com/...) + xqExtract options."""
     mode = args.mode
     opts: dict[str, Any] = {
         "mode": mode,
@@ -352,7 +390,47 @@ def build_extract_spec(args: argparse.Namespace) -> dict[str, Any]:
     }
     page_url = "https://xueqiu.com/"
 
-    if mode == "post":
+    if mode == "quote":
+        if not args.target:
+            raise XqError("quote requires a ticker (or comma-separated tickers) / /S/... URL")
+        sym = normalize_symbol(args.target)
+        opts["symbol"] = sym
+        first = sym.split(",")[0]
+        page_url = f"https://xueqiu.com/S/{first}"
+
+    elif mode == "kline":
+        if not args.target:
+            raise XqError("kline requires a ticker or /S/... URL")
+        sym = normalize_symbol(args.target)
+        opts["symbol"] = sym
+        opts["period"] = args.period
+        opts["adjust"] = args.adjust
+        page_url = f"https://xueqiu.com/S/{sym}"
+
+    elif mode == "hot-stocks":
+        opts["market"] = args.market or "global"
+        page_url = "https://xueqiu.com/"
+
+    elif mode == "financials":
+        if not args.target:
+            raise XqError("financials requires a ticker or /S/... URL")
+        sym = normalize_symbol(args.target)
+        opts["symbol"] = sym
+        opts["market"] = args.market or infer_market(sym)
+        opts["statement"] = args.statement
+        opts["reportType"] = args.report_type
+        page_url = f"https://xueqiu.com/S/{sym}"
+
+    elif mode == "f10":
+        if not args.target:
+            raise XqError("f10 requires a ticker or /S/... URL")
+        sym = normalize_symbol(args.target)
+        opts["symbol"] = sym
+        opts["market"] = args.market or infer_market(sym)
+        opts["section"] = args.section
+        page_url = f"https://xueqiu.com/S/{sym}"
+
+    elif mode == "post":
         if args.target:
             parsed = parse_xueqiu_url(args.target)
             if parsed["post_id"]:
@@ -507,6 +585,64 @@ def normalize_rebalancing(item: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def normalize_quote(item: dict[str, Any]) -> dict[str, Any]:
+    q = item.get("quote") if isinstance(item.get("quote"), dict) else item
+    market = item.get("market") if isinstance(item.get("market"), dict) else {}
+    return {
+        "symbol": q.get("symbol") or "",
+        "name": q.get("name") or "",
+        "currency": q.get("currency") or "",
+        "current": q.get("current"),
+        "chg": q.get("chg"),
+        "percent": q.get("percent"),
+        "market_capital": q.get("market_capital"),
+        "pe_ttm": q.get("pe_ttm"),
+        "pb": q.get("pb"),
+        "ps": q.get("ps"),
+        "dividend_yield": q.get("dividend_yield"),
+        "high52w": q.get("high52w"),
+        "low52w": q.get("low52w"),
+        "volume": q.get("volume"),
+        "amount": q.get("amount"),
+        "turnover_rate": q.get("turnover_rate"),
+        "status": market.get("status") or "",
+        "timestamp": format_timestamp(q.get("timestamp")),
+    }
+
+
+def normalize_kline(data: dict[str, Any]) -> dict[str, Any]:
+    cols = data.get("column") or []
+    rows = data.get("item") or []
+    bars = []
+    for row in rows:
+        entry = {cols[i]: row[i] for i in range(min(len(cols), len(row)))}
+        if entry.get("timestamp"):
+            entry["date"] = format_timestamp(entry["timestamp"], date_only=True)
+        bars.append(entry)
+    return {"symbol": data.get("symbol") or "", "bars": bars}
+
+
+def normalize_hot_stock(item: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "symbol": item.get("symbol") or item.get("code") or "",
+        "name": item.get("name") or "",
+        "current": item.get("current"),
+        "percent": item.get("percent"),
+        "value": item.get("value"),
+        "increment": item.get("increment"),
+        "ad": bool(item.get("ad")),
+    }
+
+
+def load_json_lenient(raw_text: str) -> Any:
+    """Parse raw JSON or JSON wrapped inside a markdown ```json ... ``` fence."""
+    text = raw_text.strip()
+    m = re.search(r"```(?:json)?\s*\n(.*?)\n```", text, re.DOTALL | re.IGNORECASE)
+    if m:
+        text = m.group(1).strip()
+    return json.loads(text)
+
+
 def import_browser_json(raw_data: Any) -> tuple[str, Any]:
     """Detect payload shape from browser_extract.js or raw Xueqiu JSON and normalize."""
     if isinstance(raw_data, dict) and raw_data.get("ok") is False:
@@ -525,6 +661,16 @@ def import_browser_json(raw_data: Any) -> tuple[str, Any]:
     if isinstance(raw_data, dict) and raw_data.get("_source") == "xueqiu_browser_extract":
         kind = raw_data.get("kind", "posts")
         payload = raw_data.get("data")
+        if kind == "quotes" and isinstance(payload, list):
+            return "quotes", [normalize_quote(q) for q in payload]
+        if kind == "kline" and isinstance(payload, dict):
+            return "kline", normalize_kline(payload)
+        if kind == "hot_stocks" and isinstance(payload, list):
+            return "hot_stocks", [normalize_hot_stock(h) for h in payload if not h.get("ad")]
+        if kind == "financials" and isinstance(payload, dict):
+            return "financials", payload
+        if kind == "f10" and isinstance(payload, dict):
+            return "f10", payload
         if kind == "post_with_comments" and isinstance(payload, dict):
             post = normalize_status(payload.get("post") or {})
             comments = [normalize_comment(c) for c in (payload.get("comments") or [])]
@@ -538,7 +684,12 @@ def import_browser_json(raw_data: Any) -> tuple[str, Any]:
         if isinstance(payload, list):
             return "posts", [normalize_status(p) for p in payload]
 
+    # Raw Xueqiu API JSON shapes
     if isinstance(raw_data, dict):
+        if "quote" in raw_data and isinstance(raw_data["quote"], dict):
+            return "quotes", [normalize_quote(raw_data)]
+        if "column" in raw_data and "item" in raw_data:
+            return "kline", normalize_kline(raw_data)
         if "comments" in raw_data and isinstance(raw_data["comments"], list):
             return "comments", [normalize_comment(c) for c in raw_data["comments"]]
         if "statuses" in raw_data and isinstance(raw_data["statuses"], list):
@@ -557,15 +708,6 @@ def import_browser_json(raw_data: Any) -> tuple[str, Any]:
         return "posts", [normalize_status(p) for p in raw_data]
 
     raise XqError("Unrecognized JSON payload format.")
-
-
-def load_json_lenient(raw_text: str) -> Any:
-    """Parse raw JSON or JSON wrapped inside a markdown ```json ... ``` fence."""
-    text = raw_text.strip()
-    m = re.search(r"```(?:json)?\s*\n(.*?)\n```", text, re.DOTALL | re.IGNORECASE)
-    if m:
-        text = m.group(1).strip()
-    return json.loads(text)
 
 
 def filter_items(
@@ -616,6 +758,10 @@ def filter_items(
             "post": data["post"],
             "comments": _filter_list(data["comments"], check_likes=True, check_orig=False),
         }
+    if kind in ("quotes", "hot_stocks") and limit:
+        return data[:limit]
+    if kind == "kline" and limit:
+        return {"symbol": data["symbol"], "bars": data["bars"][-limit:]}
     return data
 
 
@@ -682,6 +828,134 @@ def render_rebalancing_md(events: list[dict[str, Any]], heading: str) -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
+def render_quotes_md(quotes: list[dict[str, Any]], heading: str) -> str:
+    lines = [
+        f"# {heading}",
+        "",
+        "| Symbol | Name | Price | Change % | Market Cap | PE (TTM) | PB | Div Yield | 52W Range |",
+        "| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+    ]
+    for q in quotes:
+        pct = f"{float(q['percent']):+.2f}%" if q.get("percent") is not None else "-"
+        dy = f"{float(q['dividend_yield']):.2f}%" if q.get("dividend_yield") is not None else "-"
+        rng = f"{q.get('low52w') or '-'}–{q.get('high52w') or '-'}"
+        lines.append(
+            f"| {q['symbol']} | {q['name']} | {q.get('current') or '-'} | {pct} | "
+            f"{fmt_num(q.get('market_capital'))} | {fmt_num(q.get('pe_ttm'))} | "
+            f"{fmt_num(q.get('pb'))} | {dy} | {rng} |"
+        )
+    return "\n".join(lines) + "\n"
+
+
+def render_kline_md(kline: dict[str, Any], heading: str) -> str:
+    bars = kline.get("bars") or []
+    lines = [
+        f"# {heading} ({kline.get('symbol') or ''})",
+        f"_Bars: {len(bars)}_",
+        "",
+        "| Date | Open | High | Low | Close | Change % | Volume | PE | PB |",
+        "| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+    ]
+    for b in bars:
+        pct = f"{float(b['percent']):+.2f}%" if b.get("percent") is not None else "-"
+        lines.append(
+            f"| {b.get('date') or b.get('timestamp')} | {fmt_num(b.get('open'))} | "
+            f"{fmt_num(b.get('high'))} | {fmt_num(b.get('low'))} | {fmt_num(b.get('close'))} | "
+            f"{pct} | {fmt_num(b.get('volume'))} | {fmt_num(b.get('pe'))} | {fmt_num(b.get('pb'))} |"
+        )
+    return "\n".join(lines) + "\n"
+
+
+def render_hot_stocks_md(items: list[dict[str, Any]], heading: str) -> str:
+    lines = [
+        f"# {heading}",
+        f"_Stocks: {len(items)}_",
+        "",
+        "| Rank | Symbol | Name | Price | Change % | Heat | Delta |",
+        "| ---: | :--- | :--- | ---: | ---: | ---: | ---: |",
+    ]
+    for idx, h in enumerate(items, 1):
+        pct = f"{float(h['percent']):+.2f}%" if h.get("percent") is not None else "-"
+        lines.append(
+            f"| {idx} | {h['symbol']} | {h['name']} | {h.get('current') or '-'} | "
+            f"{pct} | {fmt_num(h.get('value'))} | {fmt_num(h.get('increment'))} |"
+        )
+    return "\n".join(lines) + "\n"
+
+
+def render_financials_md(payload: dict[str, Any], heading: str) -> str:
+    sym = payload.get("symbol") or ""
+    stmt = payload.get("statement") or "indicator"
+    inner = payload.get("data") or {}
+    rows = inner.get("list") or []
+    currency = inner.get("currency_name") or inner.get("currency") or ""
+    lines = [f"# {heading} — {sym} ({stmt})", f"_Currency: {currency} | Periods: {len(rows)}_", ""]
+
+    if not rows:
+        lines.append("_(No financial records returned)_")
+        return "\n".join(lines) + "\n"
+
+    preferred_keys = [
+        "total_revenue",
+        "revenue",
+        "net_profit_atsopc",
+        "net_income_atsopc",
+        "basic_eps",
+        "avg_roe",
+        "gross_selling_rate",
+        "net_selling_rate",
+        "ncf_from_oa",
+        "total_assets",
+        "total_liab",
+        "asset_liab_ratio",
+    ]
+    available = [k for k in preferred_keys if any(k in r for r in rows)]
+    if not available:
+        available = [k for k in rows[0].keys() if k not in ("report_date", "report_name", "ctime")][:8]
+
+    header = ["Period"] + available
+    lines.append("| " + " | ".join(header) + " |")
+    lines.append("| " + " | ".join([":---"] + ["---:"] * len(available)) + " |")
+    for r in rows:
+        period = r.get("report_name") or format_timestamp(r.get("report_date"), date_only=True)
+        vals = [_fin_val(r.get(k)) for k in available]
+        lines.append("| " + " | ".join([str(period)] + vals) + " |")
+    return "\n".join(lines) + "\n"
+
+
+def render_f10_md(payload: dict[str, Any], heading: str) -> str:
+    sym = payload.get("symbol") or ""
+    section = payload.get("section") or "company"
+    inner = payload.get("data") or {}
+    lines = [f"# {heading} — {sym} (F10: {section})", ""]
+
+    if section == "top_holders":
+        items = inner.get("items") or inner.get("list") or []
+        lines.append("| Holder | Shares | Ratio % | Change |")
+        lines.append("| :--- | ---: | ---: | ---: |")
+        for h in items:
+            lines.append(
+                f"| {h.get('holder_name') or h.get('name') or '-'} | "
+                f"{fmt_num(h.get('held_num'))} | {fmt_num(h.get('held_ratio'), '%')} | "
+                f"{fmt_num(h.get('chg'))} |"
+            )
+    else:
+        comp = inner.get("company") if isinstance(inner.get("company"), dict) else inner
+        for label, key in [
+            ("Name", "org_name_cn"),
+            ("English Name", "org_name_en"),
+            ("Website", "org_website"),
+            ("Main Business", "main_operation_business"),
+            ("Profile", "org_cn_introduction"),
+            ("Actual Controller", "actual_controller"),
+            ("Employees", "staff_num"),
+        ]:
+            val = comp.get(key)
+            if val:
+                lines.append(f"- **{label}:** {html_to_markdown(str(val))}")
+    return "\n".join(lines) + "\n"
+
+
 # ---------------------------------------------------------------------------
 # CLI Argument Parser & Entrypoint
 # ---------------------------------------------------------------------------
@@ -689,7 +963,7 @@ def render_rebalancing_md(events: list[dict[str, Any]], heading: str) -> str:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="xq.py",
-        description="Browser-session companion CLI for Xueqiu (雪球) social research.",
+        description="Browser-session companion CLI for the full Xueqiu (雪球) Agent Skill.",
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -702,6 +976,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_js.add_argument(
         "mode",
         choices=[
+            "quote",
+            "kline",
+            "hot-stocks",
+            "financials",
+            "f10",
             "post",
             "stock-posts",
             "user-posts",
@@ -711,7 +990,7 @@ def build_parser() -> argparse.ArgumentParser:
             "cube-rebalancing",
         ],
     )
-    p_js.add_argument("target", nargs="?", default="", help="Ticker, user_id, post_id, cube symbol, query, or URL")
+    p_js.add_argument("target", nargs="?", default="", help="Ticker(s), user_id, post_id, cube symbol, query, or URL")
     p_js.add_argument("--symbol", default="", help="Optional ticker filter (for search-posts)")
     p_js.add_argument("--sort", choices=["time", "reply", "relevance"], default="time")
     p_js.add_argument("--source", choices=["all", "user", "news", "notice", "trans"], default="all")
@@ -720,6 +999,18 @@ def build_parser() -> argparse.ArgumentParser:
     p_js.add_argument("--asc", action="store_true")
     p_js.add_argument("--include-comments", action="store_true", help="Also fetch top comments (mode=post)")
     p_js.add_argument("--delay-ms", type=int, default=1200)
+    # Market & fundamentals flags
+    p_js.add_argument("--period", default="day", help="Kline period: day|week|month|quarter|year|60m|30m|15m|5m|1m")
+    p_js.add_argument("--adjust", choices=["before", "after", "normal"], default="before", help="Kline adjustment")
+    p_js.add_argument("--market", default="", help="Market override: global|cn|hk|us")
+    p_js.add_argument(
+        "--statement",
+        choices=["indicator", "income", "balance", "cash_flow"],
+        default="indicator",
+        help="Financial statement type (mode=financials)",
+    )
+    p_js.add_argument("--report-type", choices=["all", "Q1", "Q2", "Q3", "Q4"], default="all")
+    p_js.add_argument("--section", choices=["company", "top_holders"], default="company", help="F10 section (mode=f10)")
     p_js.add_argument("--json", action="store_true", help="Output {mode, page_url, opts, script} as JSON")
 
     # render (with import-json alias)
@@ -781,6 +1072,16 @@ def main(argv: list[str] | None = None) -> int:
             )
             if args.format == "json":
                 out = json.dumps({"kind": kind, "items": filtered}, ensure_ascii=False, indent=2) + "\n"
+            elif kind == "quotes":
+                out = render_quotes_md(filtered, args.heading)
+            elif kind == "kline":
+                out = render_kline_md(filtered, args.heading)
+            elif kind == "hot_stocks":
+                out = render_hot_stocks_md(filtered, args.heading)
+            elif kind == "financials":
+                out = render_financials_md(filtered, args.heading)
+            elif kind == "f10":
+                out = render_f10_md(filtered, args.heading)
             elif kind == "post_with_comments":
                 out = (
                     render_posts_md([filtered["post"]], args.heading)
