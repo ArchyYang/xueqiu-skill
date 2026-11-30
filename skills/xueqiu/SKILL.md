@@ -1,148 +1,296 @@
 ---
 name: xueqiu
 description: >-
-  Full-stack Xueqiu (雪球) research skill covering market quotes, K-line charts,
-  hot/trending stocks, financial statements & F10 profiles, stock discussions,
-  KOL/user timelines, long-form columns, post comments, keyword search, and
-  Cube (组合) rebalancing commentary. Use whenever the user shares a xueqiu.com
-  URL (/S/..., /u/..., /<uid>/<post_id>, /P/ZH...) or asks to pull Xueqiu
-  quotes, valuations, financials, trending tickers, investor discussions,
-  KOL digests, article archives, or Cube rebalancing logs.
+  Extract investor theses, evidence, comment counterarguments, industry leads,
+  and topic debates from Xueqiu (雪球). Use for xueqiu.com
+  URLs, trending posts, stock discussions, KOL articles, or Cube commentary.
+  Chrome /browser and Firefox MCP UI only: no tokens, APIs, or injected scripts.
 ---
 
-# Xueqiu Skill (雪球全栈研究技能)
+# Xueqiu Research — Browser UI Only
 
-Scalable, browser-session-first workflow for researching **all of Xueqiu (雪球)**—combining **market data, fundamentals/F10, trending sentiment, social discussions, KOL timelines, columns, and Cubes (组合)**—with **zero manual cookie copying** and a 100% offline/sandbox-safe Python companion CLI ([xq.py](./scripts/xq.py)).
+Operate Xueqiu as a user would: open pages, use visible controls, read displayed
+content, and cite it. **Supported routes are Chrome through a host-provided
+`/browser` bridge and Firefox through MCP. Both are UI-only.**
+Focus on what makes Xueqiu useful: investor reasoning, industry observations,
+substantive rebuttals, and competing investment theses. Do not collect quotes, tick data,
+price charts, or routine valuation tables by default. Those remain available
+when explicitly requested, not as mandatory enrichment for every research task.
+Research is stateless: keep evidence in the current conversation and return the
+brief directly. Do not create local research files, snapshots, databases, or
+historical baselines, or use browser tools' save-to-file options. Thesis cards
+and debate briefs require no Python helper or storage dependency. The optional
+[xq.py](./scripts/xq.py) remains for browser preferences, URL normalization and
+legacy exports; existing browser profiles/login settings are separate.
+Explicitly requested demo recordings are separate media deliverables, not
+research archives; never record or save them by default.
 
-## Core Principles
+## Access Rules
 
-1. **Always use the user's real Chrome session—never raw HTTP cookie scraping.** Xueqiu's social endpoints (`xueqiu.com/query/v1/...`, `xueqiu.com/v4/statuses/...`) sit behind Aliyun WAF (`acw_tc`), which serves HTML verification pages to plain HTTP clients even with copied cookies. Use the canonical origin `https://xueqiu.com` (without `www.`) so both `xueqiu.com` social endpoints and `stock.xueqiu.com` market/financial endpoints work seamlessly.
-2. **Never bypass anti-bot gates, CAPTCHAs, or login walls.** If Xueqiu prompts to log in or shows a verification challenge (`ok: false`, `reason: "login_required" | "gated"`), **stop immediately** and report it to the user.
-3. **Keep `xq.py` strictly inside the sandbox.** [xq.py](./scripts/xq.py) makes zero network requests and stores zero secrets—it handles URL/ticker normalization, JS snippet generation (`build-js`), deduplication/filtering, and Markdown/JSON rendering (`render`).
-4. **Cross-check social claims against fundamentals & price.** One of the biggest advantages of a unified Xueqiu skill is pairing `quote` / `financials` / `kline` with `stock-posts` + `post-comments` so investor claims can be grounded in actual valuation and financial metrics.
+1. **No token/cookie extraction or API requests.** Xueqiu's anti-bot protection
+   makes copied credentials plus HTTP requests an unsupported, unreliable route.
+   Do not inspect cookies, browser storage, authorization headers, or network
+   traffic to reconstruct requests. Do not use curl, requests, API libraries,
+   DevTools snippets, `fetch`, XHR, or injected JavaScript—even inside a browser
+   tab or through MCP. The old `build-js` command is disabled.
+2. **Only normal website interactions.** Use the selected browser's navigation, snapshots,
+   page text, screenshots, and input tools. Xueqiu may make its own requests as a
+   result of those interactions; do not initiate API requests yourself. Do not
+   read hidden application state, undocumented endpoints, or source scripts.
+3. **Stop at access gates.** If login, CAPTCHA, verification, or a WAF page
+   appears, stop all automated navigation and collection. Ask the user to
+   resolve it manually in that browser window. Do not click through, wait out,
+   repeatedly reload, change browser fingerprints, or try alternate URLs to
+   bypass the gate. Resume only after explicit user confirmation.
+4. **Be honest about evidence.** A working browser connection is not a passed
+   data test. Capture only what the UI actually exposes, with URL and capture
+   time. Missing, truncated, or inaccessible data is not zero or an empty success.
+   Distinguish displayed market data from investor opinions and unverified claims.
 
----
+## Research Modes
 
-## Step 1: Parse Input & Generate the Browser Extraction Snippet
+Read [the research protocol](./references/research_workflow.md) before extracting
+claims. It defines in-session evidence handling, comment sampling, source
+provenance, primary-source checks, and synthesis.
 
-Run [xq.py](./scripts/xq.py) offline (sandboxed) to normalize the target and build a self-contained JS snippet + canonical `page_url`:
+| Request | Deliverable | Default collection budget |
+| :--- | :--- | :--- |
+| A post/article or "extract the thesis" | Thesis cards with cited counterarguments and a verification queue | One full post; up to 3 substantive popular and 3 recent comments |
+| "Top 10 trending posts" | Ten concise summaries in feed order, followed by key disagreements and research leads | Ten unique posts; at most 6 comments per post; no automatic topic expansion |
+| "Top 10, deeply analyze only one" | Ten linked summaries plus one selected post's thesis, rebuttals, and verification questions | Ten full post bodies; comments only for the selected post, up to 3 popular and 3 recent |
+| A company/topic debate or industry question | Shared proposition, supporting/opposing/conditional cases, source overlap, decisive questions | Up to 8 posts; try different authors and opposing searches, never force balance |
+| An author's views or Cube decisions | Stated reasoning / disclosed decision case studies | Up to 8 posts or visible events; no inference of actual holdings or executions |
+
+Use at most two search queries and two pagination/load-more steps across a
+research run unless the user requests more. These are ceilings, not quotas;
+stop when evidence suffices and disclose gaps. Browser gates always take
+precedence. Do not initiate a schedule, large crawl, or external verification
+merely because a topic looks interesting.
+
+## 1. Connect Naturally
+
+- Honor an explicit browser choice first, then check `python3 scripts/xq.py config get`.
+  If neither selects Chrome or Firefox, ask once: *"Which browser would you like
+  to use for Xueqiu?"* Offer **Chrome — /browser** and **Firefox — MCP** through
+  the host's question tool. Explain any unavailable bridge; do not silently switch.
+- Save the chosen browser with `python3 scripts/xq.py config set-browser chrome`
+  or `firefox`. Reuse that preference on later requests; explicit changes update
+  it. `config reset` clears it. An `XUEQIU_BROWSER` environment override takes
+  precedence over the saved file; explain that if it conflicts with the choice.
+- Discover the chosen browser's actual tools. Compatibility metadata is not a
+  live connection check. Reuse a connected bridge; otherwise offer its relevant
+  setup or **Cancel**. An explicit setup request already provides that choice.
+- Keep the user's original ticker, URL, and research goal throughout setup.
+  Show just the next necessary action. Do not offer a cookie/API or console fallback.
+- Do not restart, unlock, or terminate another browser session. Firefox uses the
+  dedicated profile described below; Chrome uses the session exposed by the
+  user's approved `/browser` bridge.
+
+### Chrome — Host `/browser` Bridge
+
+Use Chrome when the host actually provides `/browser`, a browser agent, or an
+equivalent Chrome UI bridge. Do not claim that every host has that slash command
+or invoke a nonexistent agent. Follow the bridge's connection/setup instructions;
+remote-debugging requirements depend on the host and Chrome version.
+
+In a host with `/browser`, a request can be:
+
+> /browser Compare investor theses and comment counterarguments about SH600519.
+
+Pass the same access rules to the browser agent: no token/cookie access, API calls,
+injected scripts, hidden-state inspection, or gate bypass. Use its tab navigation,
+page reading, screenshot, click, typing, hover, and scroll tools. If the bridge
+exposes JavaScript/network tools too, do not use them for this skill.
+
+If Chrome cannot connect, explain the specific connection error and offer setup
+or an explicit switch to Firefox—not a console/API fallback. Do not switch
+browsers to work around an encountered Xueqiu verification gate.
+
+### Firefox — MCP
+
+Use a dedicated persistent profile outside the repository; do not attach to the
+user's everyday Firefox. If setup is needed, explain that it opens a separate
+window and may require the user to sign in there once.
+
+The tested server release is `@mozilla/firefox-mcp@0.11.1`. Check its `--help`
+when upgrading. Enable UI tools, **not `script`, `network`, or privileged modules**:
 
 ```bash
-# Parse any Xueqiu URL or ticker (600519 -> SH600519, 700.HK -> 00700, /u/..., /P/ZH...)
-python3 scripts/xq.py parse-url "<url_or_symbol>"
-
-# --- Watchlist, Market & Sentiment ---
-python3 scripts/xq.py build-js watchlist --json
-python3 scripts/xq.py build-js quote SH600519 --json
-python3 scripts/xq.py build-js quote "SH600519,00700,AAPL" --json
-python3 scripts/xq.py build-js kline SH600519 --period day --count 30 --json
-python3 scripts/xq.py build-js hot-stocks --market cn --count 20 --json
-
-# --- Fundamentals & F10 ---
-python3 scripts/xq.py build-js financials SH600519 --statement indicator --count 8 --json
-python3 scripts/xq.py build-js financials SH600519 --statement income --report-type Q4 --count 6 --json
-python3 scripts/xq.py build-js f10 SH600519 --section company --json
-python3 scripts/xq.py build-js f10 SH600519 --section top_holders --json
-
-# --- Social, Columns & Cubes ---
-python3 scripts/xq.py build-js stock-posts SH600519 --sort reply --pages 2 --json
-python3 scripts/xq.py build-js user-posts "https://xueqiu.com/u/8152922548" --pages 2 --json
-python3 scripts/xq.py build-js user-articles 8152922548 --pages 1 --json
-python3 scripts/xq.py build-js post "https://xueqiu.com/8152922548/298765432" --include-comments --json
-python3 scripts/xq.py build-js post-comments "https://xueqiu.com/8152922548/298765432" --pages 2 --json
-python3 scripts/xq.py build-js search-posts "出海 产能" --symbol SZ300750 --sort reply --json
-python3 scripts/xq.py build-js cube-rebalancing ZH123456 --pages 1 --json
+npx -y @mozilla/firefox-mcp@0.11.1 \
+  --profilePath "$HOME/.firefox-mcp/xueqiu" \
+  --tools pages snapshot input screenshot
 ```
 
-See [endpoints.md](./references/endpoints.md) for all 12 modes, flags, and market/symbol conventions.
+For Copilot CLI on macOS/Linux:
 
----
-
-## Step 2: Select Browser & Run Extraction
-
-First check if the user already has a saved browser preference (sandboxed, offline):
 ```bash
-python3 scripts/xq.py config get
+copilot mcp add xueqiu-firefox --timeout 60000 -- \
+  npx -y @mozilla/firefox-mcp@0.11.1 \
+  --profilePath "$HOME/.firefox-mcp/xueqiu" \
+  --tools pages snapshot input screenshot
 ```
 
-### Decision Order
-1. **If `browser` is `firefox` AND Firefox MCP tools (`@mozilla/firefox-mcp`) are mounted:** Go straight to **Path A2 (Automatic Firefox MCP)**.
-2. **If `browser` is `chrome` (or unset while the `browser` subagent is active):** Try **Path A1 (Automatic Chrome Subagent)** first.
-   - If Chrome connects cleanly, save `python3 scripts/xq.py config set-browser chrome` silently and proceed.
-   - If `DevToolsActivePort` is missing and no browser preference was saved yet, **do not assume the user uses Chrome**—present the interactive browser picker below!
-3. **If `browser` is unset AND Firefox MCP tools are mounted:** Use **Path A2 (Automatic Firefox MCP)** and save `python3 scripts/xq.py config set-browser firefox`.
-4. **If `browser` is unset AND no automated browser bridge is active (or Chrome isn't reachable):** Ask the user once using an interactive multiple-choice selector (e.g., `ask_question`, or a concise numbered list if the host agent has no picker tool):
-   - Question: *"Which browser are you logged in to Xueqiu (`xueqiu.com`) with?"*
-   - Options:
-     1. `(Recommended) Google Chrome — Automatic /browser mode (chrome://inspect/#remote-debugging) or 1-paste DevTools`
-     2. `Firefox — Automatic via @mozilla/firefox-mcp MCP server, or 1-paste Web Console (Cmd+Opt+K)`
-     3. `Safari — 1-paste Web Inspector Console (Cmd+Opt+C)`
-     4. `Microsoft Edge — 1-paste DevTools Console (Cmd+Opt+J / F12)`
-     5. `Brave — 1-paste DevTools Console (Cmd+Opt+J / F12)`
-     6. `Arc — 1-paste DevTools Console (Cmd+Opt+J)`
-   - Save the user's choice via `python3 scripts/xq.py config set-browser <chrome|firefox|safari|edge|brave|arc>` so they are never asked again (they can change it anytime with `xq.py config reset`).
-5. **If `browser` is set to Firefox without Firefox MCP mounted, or to Safari/Edge/Brave/Arc:** Go straight to **Path B** tailored specifically to their saved browser's shortcut and one-time note from `xq.py config get`.
+Check existing configuration before adding or changing an entry, and preserve
+unrelated servers. Windows and JSON configuration require a resolved absolute
+profile path rather than a literal `$HOME` or `~`. The server stores its profile
+in a `firefox_mcp_profile` subdirectory. Use one client per profile.
 
-### Path A1 — Automatic Chrome Subagent (Google Chrome + `/browser`)
+Discover actual mounted tools and their schemas. After configuration changes,
+use the host's MCP reconnect flow; do not assume already-mounted tools changed.
+Do not use an old `evaluate_script` tool even if it remains exposed until reconnect.
 
-1. Invoke the `browser` subagent with these strict instructions:
-   - **Strict rule:** Do NOT solve, click through, wait out, or bypass any CAPTCHA, verification gate, or login wall. If Chrome remote debugging is unavailable or Xueqiu asks to log in / verify, stop immediately and report it.
-   - Check open tabs for `https://xueqiu.com` (note: for `watchlist`, `quote`, `kline`, `hot-stocks`, `financials`, and `f10` on `stock.xueqiu.com`, ensure the tab origin is `https://xueqiu.com` **without `www.`** so CORS succeeds cleanly; open `page_url` from `xq.py build-js` if needed).
-   - Execute the generated `script` (which uses [browser_extract.js](./references/browser_extract.js) with `slim: true` so responses are compact) in the page context.
-   - Return the resulting JSON payload directly (or save inside the workspace if large).
-2. **If Chrome remote debugging is off** (`DevToolsActivePort` missing) and the user chose Chrome:
-   - Tell them to toggle remote debugging ON once at `chrome://inspect/#remote-debugging` (then every future `/browser` run is automatic), or offer Path B immediately.
+For an explicitly requested recording, Firefox 154+ supports the optional
+`screencast` module alongside the UI modules above. Discover the mounted
+`screencast_start` and `screencast_stop` schemas before use. A recording captures
+one page viewport and does not follow newly opened tabs. For a multi-tab demo,
+record separate clips or state the narrower coverage. Stop and finalize each
+recording before closing its tab, including during cleanup. Report recording
+failures honestly; never claim an unstarted or unfinished video was saved.
 
-### Path A2 — Automatic Firefox MCP (`@mozilla/firefox-mcp`)
+## 2. Open and Read the Website
 
-If the user picks **Firefox** and `@mozilla/firefox-mcp` is not configured yet, **always ask them via multiple-choice picker** which Firefox mode they prefer before editing `mcp_config.json`:
-1. **Attach to existing logged-in Firefox (`--connectExisting --marionettePort 2828`)** — zero extra Firefox windows; user starts Firefox with `--marionette --remote-debugging-port`.
-2. **Isolated persistent profile (`--autoProfile`, optionally `--headless` after logging in once)** — keeps main Firefox untouched; user logs in to `xueqiu.com` once in `~/.firefox-mcp/`.
-3. **1-paste Web Console (Path B)** — zero MCP setup.
+Tool names below are Firefox MCP examples. For Chrome, use the selected bridge's
+equivalent UI tools and its actual schemas; do not assume matching tool names.
 
-When `@mozilla/firefox-mcp` tools are mounted:
-1. **Strict rule:** Never solve, click through, or bypass any CAPTCHA, verification gate, or login wall.
-2. Call `list_pages` and reuse an existing `https://xueqiu.com` tab (or navigate to `page_url` without `www.` so `stock.xueqiu.com` CORS succeeds).
-3. Call `evaluate_script` passing the `fn` string from `xq.py build-js ... --json` (an `async () => { ... }` function) with `timeout: 15000`.
-4. If the result returns `{ ok: false, reason: "login_required" }`, stop and ask the user to log in to `https://xueqiu.com` in Firefox, then retry.
-5. Pass the returned JSON directly to `xq.py render` (Step 3).
+1. Use `list_pages`, then select a relevant tab or open a new one at the user's
+   Xueqiu URL. Start at `https://xueqiu.com` when no specific URL is provided.
+   Normal redirects to `www.xueqiu.com` are fine; record the final URL.
+2. Inspect the page with `take_snapshot` or `get_page_text`. For a blank or
+   ambiguous page, inspect a screenshot once. If the state remains unclear,
+   report it rather than interpreting it as no data or issuing a retry loop.
+3. If login or verification blocks access, pause with:
+   *"Please complete login or verification in the selected browser window, then choose
+   Continue."* Offer **Continue / Stop** through the question tool. If the user
+   is unavailable, leave the E2E test blocked; do not claim completion.
+4. Read [UI navigation](./references/ui_navigation.md) for the research task.
+   Use visible tabs, search fields, sort controls, next-page buttons, and
+   scrolling. Discover element references from a fresh snapshot before interacting; never
+   guess selectors, controls, or tool arguments. Do not interact with login or
+   verification controls on the user's behalf.
+5. Use page text or scoped snapshots for displayed tables and posts. For charts
+   or canvas-only content, use screenshots and visible hover controls if supported.
+   Do not invent exact values from a chart image or substitute hidden API data.
+6. Open post permalinks to read full text and comments where available. Preserve
+   author, publication time, displayed engagement, and the actual permalink.
+   If text is paywalled, truncated, or unavailable, label that limitation.
+   Follow the tab ownership and cleanup rules below rather than accumulating tabs.
 
-### Path B — 1-Paste DevTools Console (Any Browser Without MCP/Subagent)
+Keep collection within the selected research mode's budget; for other requests,
+default to one relevant page and at most two visible pagination/load-more steps.
+Stop at any gate or error.
+Do not leave an indefinite refresh loop running.
 
-1. Print the ready-to-paste snippet from `python3 scripts/xq.py build-js ...` (without `--json`).
-2. Give **only the exact shortcut & note for the user's chosen browser** (returned by `xq.py config get`—e.g. `Cmd+Opt+K` + one-time `allow pasting` for Firefox, `Cmd+Opt+C` for Safari, `Cmd+Opt+J` for Chrome/Edge/Brave/Arc) on their logged-in `https://xueqiu.com` tab.
-3. Running the snippet auto-copies the compact JSON via `copy(...)`; normalize it via:
-   ```bash
-   pbpaste | python3 scripts/xq.py render - --min-likes 3 --original-only --format md
-   ```
+### Top 10 Trending Posts
 
----
+For "top 10 trending/trendy posts," use the homepage **热门 post feed**, not the
+sidebar's 热门话题 or 热股榜. State this interpretation without requiring another
+browser-choice prompt. Follow the detailed
+[top-10 procedure](./references/ui_navigation.md#top-10-trending-posts).
 
-## Step 3: Normalize, Filter & Synthesize
+Record existing tabs and the original selection first. Keep the homepage open
+as an anchor and process **one temporary post tab at a time**:
+open from the feed, read the full post, retain its summary and exact source URL,
+close that owned tab, then return to the same feed without refreshing it.
+Capture the first ten unique posts in observed order, with capture time and any
+feed changes or missing content disclosed. Do not silently replace unreadable
+posts or describe this sample as an official fixed ranking.
 
-1. Normalize and filter the captured JSON locally (sandboxed):
-   ```bash
-   python3 scripts/xq.py render /tmp/xq_export.json \
-     --heading "SH600519 Research" \
-     --min-likes 3 \
-     --original-only \
-     --format md
-   ```
-   (`xq.py render` accepts raw JSON or fenced ` ```json ... ``` ` blocks, deduplicates by ID and copy-paste spam, and exits with `2` for `login_required` or `3` for `gated`.)
-2. **Combine data + social when doing deep stock research:** Pair `quote` + `financials` (for valuation/earnings baseline) with `stock-posts` + `post-comments` (for bull/bear catalysts and channel checks).
-3. **Structure the deliverable** using [output_templates.md](./references/output_templates.md):
-   - Ticker research → *Template 1: Full Ticker Research Brief* (Quote/Financials snapshot + Bull/Bear synthesis)
-   - KOL / user tracking → *Template 2: KOL / Investor Timeline Digest*
-   - Single post / column archive → *Template 3: Single Post / Column Knowledge Card*
-   - Cube tracking → *Template 4: Cube Rebalancing & Commentary Log*
-   - Market pulse / trending tickers → *Template 5: Market Pulse & Trending Stocks*
-4. **Preserve citations:** Link every social claim to its author and exact Xueqiu URL, and clearly separate verified financial metrics from unverified community rumors.
+When the user asks for ten posts but analysis of only one, still read and
+summarize all ten bodies. Select one of those posts for bounded comment sampling
+and deeper analysis; do not expand the other nine into comment research or a
+cross-post debate. Return the ten-post overview before the single-post analysis.
 
----
+Track tabs created by this task separately from pre-existing tabs. Prefer stable
+tab IDs; when a bridge exposes only numeric indices, list tabs again immediately
+before closing and match the owned tab to its current index. Indices can shift
+on opening as well as closing. Never close a tab merely because its URL matches
+a source, and never use bulk "close other tabs" commands.
 
-## Verification Checklist
+On success, error, or cancellation, close identifiable task-owned research tabs
+and restore the original selection if it still exists. Preserve pre-existing
+tabs. While awaiting manual login/verification, leave the gated tab open and stop
+collection; resume cleanup after Continue/Stop. If ownership is ambiguous or a
+close fails, stop opening more tabs and report what remains rather than guessing.
+Finish by listing tabs to verify cleanup, not merely assuming close succeeded.
+These rules apply equally to Chrome `/browser` and Firefox MCP.
 
-- [ ] No raw cookie or credentials requested, stored, or printed anywhere.
-- [ ] Login walls or WAF gates (`ok: false`) stopped cleanly with zero bypass attempts.
-- [ ] `xq.py` ran strictly inside the sandbox (zero network calls).
-- [ ] Every social claim cites an author + Xueqiu post URL from captured data.
+## 3. Extract, Challenge, and Synthesize
+
+Follow [the research protocol](./references/research_workflow.md):
+
+1. Preserve atomic claims separately from the agent's interpretation. Capture
+   stated assumptions, causal reasoning, catalysts, horizon, and invalidation
+   conditions; unknown is not permission to invent a field.
+2. Read substantive objections and author responses. Link comments to the actual
+   thread and record their visible locator when no comment permalink exists.
+3. Trace cited material to its underlying origin where visible. Reposts and
+   repeated reports are not independent confirmation. Firsthand claims are
+   self-reported, not automatically verified.
+4. Group claims around the same explicit proposition and compare horizons.
+   Prefer evidence specificity and relevance over popularity. Do not turn a
+   personalized sample into global sentiment, a credibility score, or a trade.
+5. Keep external primary-source checking separate and only perform it when
+   requested. Otherwise output a concrete verification queue. A checked document
+   can support one observation without proving the entire investment thesis.
+6. Synthesize directly in the conversation. Do not create research archives,
+   stable cross-session IDs, or a historical comparison pipeline.
+
+### End-to-End Verification
+
+The default research E2E is **connection -> readable post -> claim and comment
+capture -> cited thesis/debate -> owned-tab cleanup**. No local research files
+or helper commands are part of this E2E. Do not claim source checks or opposing
+views that were not observed.
+
+Only for explicitly requested market-data polling, use this separate E2E:
+
+1. Open a requested page and establish that it is readable, without an access gate.
+2. Capture one visible data sample: final URL, capture time, displayed quote
+   timestamp, price/valuation fields, and relevant text that the page exposes.
+3. If polling was requested, take a second sample after a modest interval
+   (default 30 seconds), using the website's normal live updates or an ordinary
+   page refresh when needed. Never refresh while gated. Use a supported browser
+   wait or host delay; do not inject a polling script.
+4. Compare the two samples. Unchanged values are valid, especially outside
+   trading hours. Do not describe a stale or delayed quote as real-time.
+5. Produce a short analysis grounded in those observations. For a research brief,
+   also read the relevant financial/discussion UI and distinguish facts from views.
+6. Report each stage separately: **connection, page access, collection,
+   second sample, analysis**. Mark blocked stages explicitly. A login/WAF block
+   is not a passed E2E test, even if the browser launched successfully.
+
+## 4. Synthesize with Citations
+
+Use [output templates](./references/output_templates.md) as a guide, omitting
+unobserved fields rather than filling them with guesses. Cite the source page,
+author/post URL for social claims, and capture time for changing data. State the
+sample size, sort order, visible date range, and any pagination limitations.
+
+For new UI captures, synthesize directly from observed evidence using the
+thesis/debate templates. No JSON export, local renderer, saved baseline, or
+research storage is required. Do not feed raw browser text to the legacy
+API-shaped renderer. The optional helper retains existing-export support only:
+
+```bash
+python3 scripts/xq.py parse-url "https://xueqiu.com/S/SH600519"
+python3 scripts/xq.py render existing-export.json --format md
+```
+
+Chrome and Firefox preferences select the corresponding UI route. Older saved
+preferences for other browsers require an explicit supported-browser choice.
+`build-js` returns an explicit retirement error; do not recreate its extractor.
+
+## Checklist
+
+- [ ] All live access used the chosen Chrome `/browser` or Firefox MCP UI route.
+- [ ] No credentials, API requests, injected scripts, or hidden state were used.
+- [ ] Login/verification gates stopped collection until user confirmation.
+- [ ] Findings cite visible page evidence and distinguish data from opinion.
+- [ ] Claims, counterarguments, and agent interpretations are distinguished.
+- [ ] Shared/unknown source origins are not counted as independent confirmation.
+- [ ] Unchecked claims have a verification queue, not a "verified" label.
+- [ ] Research stays in the current conversation; no local research storage or helper dependency.
+- [ ] Trending samples preserve observed feed order and disclose incomplete reads.
+- [ ] Temporary research tabs are closed and pre-existing tabs preserved; any
+      gated or unclosed tabs are explicitly reported.
+- [ ] E2E status reflects real data collection and analysis, not just launch.

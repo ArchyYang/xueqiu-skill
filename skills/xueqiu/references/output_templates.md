@@ -1,131 +1,101 @@
-# Output Templates for Xueqiu Research
+# Evidence-First Research Outputs
 
-Use these templates when synthesizing Xueqiu quotes, financials, posts, columns, comments, or cube rebalancing events into decision-ready research artifacts.
+Use only observed fields. Paraphrase rather than copying long passages. Every
+community assertion needs a post/thread citation; every external check needs
+its own source. Agent interpretations and proposed tests must be labeled as
+such, never attributed to the author. Quotes, tick data, performance rankings,
+and blanket sentiment scores are not default outputs.
+Generate these briefs directly in the conversation, without a local renderer,
+structured export, or stored research history.
 
----
-
-## Template 1: Full Ticker Research Brief (Quote + Financials + Bull/Bear)
+## 1. Thesis Card
 
 ```markdown
-# <Ticker Name> (<SYMBOL>) — Xueqiu Research Brief
+## <Shared proposition>
+Source: [Author](<post URL>) | Published: <as displayed>
+Captured: <ISO timestamp with timezone>
+Coverage: <full/partial post; comment sort, counts and limitations>
 
-- **Window / Sample:** <N> posts analyzed (sorted by `<time|reply>`, min likes: `<k>`, captured <YYYY-MM-DD>)
-- **Overall Sentiment Tilt:** <Bullish / Bearish / Divided / Cautious>
-- **Signal Quality Note:** <Brief note on noise filtered out — e.g. copy-paste spam vs. fundamental threads>
+**Author's position:** <supports / opposes / conditional / unclear>
+**Claim and reasoning:** <concise paraphrase of claim and causal mechanism>
+**Stated assumptions / catalysts:** <observed, or not stated>
+**Horizon / invalidation:** <observed, or not stated>
 
-## 0. Market & Valuation Snapshot *(include when `quote` / `financials` fetched)*
-| Price | Change % | Market Cap | PE (TTM) | PB | Div Yield | 52W Range |
-| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| <price> | <chg%> | <mcap> | <pe> | <pb> | <dy%> | <low–high> |
-
-## 1. Key Catalysts & Themes Right Now
-- **<Theme 1>:** <1–2 sentence summary> ([Author](<post_url>))
-- **<Theme 2>:** <1–2 sentence summary> ([Author](<post_url>))
-
-## 2. Bull Case (Core Arguments)
-| Claim / Thesis | Evidence Cited in Thread | Source |
+| Evidence cited | Kind / underlying origin | Check status |
 | :--- | :--- | :--- |
-| <Argument 1> | <Numbers, channel checks, filings, valuation> | [Author](<url>) |
+| <specific observation + link when exposed> | <self-reported / secondary / primary / opinion; shared or unknown origin> | <not checked, or checked source + time + narrow finding> |
 
-## 3. Bear Case & Key Risks
-| Risk / Counter-Thesis | Evidence Cited in Thread | Source |
-| :--- | :--- | :--- |
-| <Risk 1> | <Margin pressure, capex, regulatory/cycle risk> | [Author](<url>) |
+**Strongest captured objection:** <counterargument> - [Commenter](<thread>)
+<Visible comment locator, sort/time; author response or none observed>
 
-## 4. Highest-Signal Quotes & Comment Insights
-- **<Author>** (<date>, <likes> likes): "<distilled insight>" — [Link](<url>)
-
-## 5. Claims Requiring Independent Verification
-- [ ] <Specific figure, guidance claim, or rumor that needs checking against official filings>
+**Researcher's assessment:** <what follows, what does not, alternative explanation>
+**Next check:** <exact question, document/source to find, what would distinguish the cases>
 ```
 
----
-
-## Template 2: KOL / Investor Timeline Digest
+## 2. Topic Debate Brief
 
 ```markdown
-# Xueqiu KOL Digest — <Author Name> (`user_id: <id>`)
+# <Topic> - Debate Brief
+Scope: <capture time; routes/queries; sort; visible publication window;
+posts/authors/comments sampled; incomplete or inaccessible material>
 
-- **Period Covered:** <start_date> to <end_date>
-- **Posts / Columns Reviewed:** <count>
+**Proposition under debate:** <one explicit testable proposition>
 
-## Executive Summary
-- <3–5 crisp bullets capturing stance changes, portfolio themes, or macro views>
+| Position | Claim / mechanism | Horizon | Evidence / origin | Source |
+| :--- | :--- | :--- | :--- | :--- |
+| Supporting | ... | ... | ... | [Author](<post>) |
+| Opposing | ... | ... | ... | [Author](<post>) |
+| Conditional / unclear | ... | ... | ... | [Author](<post>) |
 
-## Tickers & Sectors Mentioned
-| Ticker / Topic | Stance | Key Reasoning | Link |
+**Real disagreements:** <same proposition/horizon, different assumptions or evidence>
+**Apparent disagreements:** <different horizons, definitions or stages in a causal chain>
+**Source overlap:** <which claims reuse one report; which origins are unknown>
+**Strongest rebuttals / unresolved replies:** <thread citations>
+**Researcher's synthesis:** <what the evidence supports; no forced winner>
+
+| Unresolved question | Primary source to seek | Discriminating observation |
+| :--- | :--- | :--- |
+| ... | ... | ... |
+```
+
+If a side is absent, say "not observed in this sample"; do not manufacture balance.
+The agent groups the evidence and adds the interpretive synthesis in-session.
+
+## 3. Trending Research Digest
+
+```markdown
+# Xueqiu Trending Research Digest
+Scope: first <N> unique posts displayed in homepage 热门 at <capture time>.
+Not a fixed global ranking or a representative market sentiment sample.
+
+| Feed order | Author / source | Main claim | Research value / uncertainty |
 | :--- | :--- | :--- | :--- |
-| <SH600519> | <Bullish / Watching / Trimmed> | <1-line rationale> | [Post](<url>) |
+| 1 | [Author](<post>) | ... | <specific lead, rebuttal, or unsupported assertion> |
 
-## Notable Posts & Columns
-### <Title or Date>
-- **Summary:** <core thesis>
-- **Key Numbers / Frameworks:** <metrics or mental models used>
-- **Link:** <url>
+**Key disagreements:** <linked claims, not bullish/bearish vote counts>
+**Best research leads:** <specific evidence to verify; no automatic deeper crawl>
+**Coverage limits:** <feed changes, truncation, comment sampling>
 ```
 
----
+For "top ten, analyze only one," keep the ten linked summaries, then append one
+selected post's thesis card. Omit the cross-post disagreements and research-leads
+sections; sample comments only for that selected post.
 
-## Template 3: Single Post / Column Knowledge Card
+## 4. Author Reasoning / Cube Decision Case Study
 
 ```markdown
-# <Post or Article Title>
+# <Author or Cube> - Decision Reasoning
+Scope: <observed period, events/posts, capture time>
 
-- **Author:** <screen_name> (`<user_id>`)
-- **Published:** <YYYY-MM-DD HH:MM CST>
-- **Engagement:** <likes> likes · <replies> replies · <reposts> reposts
-- **Source:** <url>
+| Date / source | Stated thesis or decision | Stated trigger / rationale | Follow-up evidence |
+| :--- | :--- | :--- | :--- |
+| [Source](<url>) | ... | ... | <observed or unavailable> |
 
-## One-Line Thesis
-> <Single sentence capturing the author's core claim>
-
-## Core Breakdown
-1. **<Point 1>:** ...
-2. **<Point 2>:** ...
-
-## High-Signal Comment Counterpoints
-- **<Commenter>** (<likes> likes): <Important rebuttal, nuance, or additional data from comments>
-
-## Critical Evaluation & Verification Checklist
-- **Strengths:** ...
-- **Blind Spots / Biases:** ...
-- **Facts to Verify:** ...
+**Stated rationale:** <supported by posts/events read during this session>
+**Transferable decision rule:** <researcher's interpretation, not author advice>
+**Limitations:** <self-disclosure / model portfolio, not proof of real execution,
+actual holdings, realized returns, or predictive skill>
 ```
 
----
-
-## Template 4: Cube (组合) Rebalancing & Commentary Log
-
-```markdown
-# Xueqiu Cube Rebalancing Log — <CUBE_SYMBOL>
-
-- **Source:** https://xueqiu.com/P/<CUBE_SYMBOL>
-- **Events Reviewed:** <N>
-
-## Summary of Positioning Shifts
-- **Added / Increased:** ...
-- **Trimmed / Exited:** ...
-- **Manager Commentary Themes:** ...
-
-## Event-by-Event Breakdown
-### <Date> (<Status>)
-- **Manager Note:** <commentary or "(no note)">
-- **Changes:** `<Stock> (<Symbol>): <prev>% → <target>% @ <price>`
-```
-
----
-
-## Template 5: Market Pulse & Trending Stocks (`hot-stocks` + Batch `quote`)
-
-```markdown
-# Xueqiu Market Pulse — <Market: Global / CN / HK / US> (<YYYY-MM-DD>)
-
-## Top Trending Tickers
-| Rank | Symbol | Name | Price | Change % | Heat | Sector / Catalyst |
-| ---: | :--- | :--- | ---: | ---: | ---: | :--- |
-| 1 | <SYM> | <Name> | <Price> | <Chg%> | <Heat> | <Brief catalyst from top posts> |
-
-## Sector Concentration & Sentiment Themes
-- **<Theme 1>:** ...
-- **<Theme 2>:** ...
-```
+For an explicitly requested quote or financial table, preserve its displayed
+timestamp, units, and source separately. Do not silently add it to these briefs.

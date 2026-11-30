@@ -4,7 +4,7 @@ import os
 import sys
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
 
@@ -103,61 +103,36 @@ class TestParsingAndNormalization(unittest.TestCase):
 
 
 class TestBuildJs(unittest.TestCase):
-    def _run_build_js_json(self, argv: list[str]) -> dict:
-        buf = io.StringIO()
-        with redirect_stdout(buf):
-            rc = xq.main(["build-js", *argv, "--json"])
-        self.assertEqual(rc, 0)
-        return json.loads(buf.getvalue())
+    def test_retired_command_emits_no_script(self) -> None:
+        for args in [
+            ["quote", "SH600519", "--json"],
+            ["watchlist"],
+            ["post", "https://xueqiu.com/12/34", "--include-comments"],
+        ]:
+            with self.subTest(args=args):
+                output, error = io.StringIO(), io.StringIO()
+                with redirect_stdout(output), redirect_stderr(error):
+                    rc = xq.main(["build-js", *args])
+                self.assertEqual(rc, xq.EXIT_ERROR)
+                self.assertEqual(output.getvalue(), "")
+                self.assertIn("build-js is retired", error.getvalue())
+                self.assertIn("Firefox MCP UI", error.getvalue())
 
-    def test_build_js_market_and_fundamentals_modes(self) -> None:
-        w = self._run_build_js_json(["watchlist", "--pid", "-1"])
-        self.assertEqual(w["page_url"], "https://xueqiu.com/")
-        self.assertEqual(w["opts"]["pid"], -1)
-        self.assertTrue(w["opts"]["withQuotes"])
-        self.assertTrue(w["fn"].startswith("async () => {"))
-        self.assertTrue(w["script"].endswith("})();"))
+    def test_direct_builder_cannot_generate_scripts(self) -> None:
+        args = xq.build_parser().parse_args(["build-js", "quote", "SH600519"])
+        with self.assertRaisesRegex(xq.XqError, "Firefox MCP UI"):
+            xq.build_extract_spec(args)
 
-        q = self._run_build_js_json(["quote", "600519,700.HK,aapl"])
-        self.assertEqual(q["page_url"], "https://xueqiu.com/S/SH600519")
-        self.assertEqual(q["opts"]["symbol"], "SH600519,00700,AAPL")
 
-        k = self._run_build_js_json(["kline", "600519", "--period", "week", "--adjust", "normal", "--count", "50"])
-        self.assertEqual(k["opts"]["period"], "week")
-        self.assertEqual(k["opts"]["adjust"], "normal")
-        self.assertEqual(k["opts"]["count"], 50)
-
-        hot = self._run_build_js_json(["hot-stocks", "--market", "cn", "--count", "15"])
-        self.assertEqual(hot["opts"]["market"], "cn")
-        self.assertEqual(hot["page_url"], "https://xueqiu.com/")
-
-        fin = self._run_build_js_json(["financials", "700.HK", "--statement", "income", "--report-type", "Q4"])
-        self.assertEqual(fin["opts"]["symbol"], "00700")
-        self.assertEqual(fin["opts"]["market"], "hk")
-        self.assertEqual(fin["opts"]["statement"], "income")
-        self.assertEqual(fin["opts"]["reportType"], "Q4")
-
-        f10 = self._run_build_js_json(["f10", "600519", "--section", "top_holders"])
-        self.assertEqual(f10["opts"]["market"], "cn")
-        self.assertEqual(f10["opts"]["section"], "top_holders")
-
-    def test_build_js_social_and_cube_modes(self) -> None:
-        sp = self._run_build_js_json(["stock-posts", "600519", "--sort", "reply", "--pages", "2"])
-        self.assertEqual(sp["page_url"], "https://xueqiu.com/S/SH600519")
-        self.assertEqual(sp["opts"]["sort"], "reply")
-        self.assertIn("async function xqExtract", sp["script"])
-
-        u = self._run_build_js_json(["user-posts", "https://xueqiu.com/u/8152922548"])
-        self.assertEqual(u["opts"]["userId"], "8152922548")
-
-        p = self._run_build_js_json(["post", "https://xueqiu.com/8152922548/298765432", "--include-comments"])
-        self.assertTrue(p["opts"]["includeComments"])
-
-        s = self._run_build_js_json(["search-posts", "出海 产能", "--symbol", "300750"])
-        self.assertEqual(s["opts"]["symbol"], "SZ300750")
-
-        c = self._run_build_js_json(["cube-rebalancing", "zh123456"])
-        self.assertEqual(c["opts"]["cubeSymbol"], "ZH123456")
+class TestStatelessResearch(unittest.TestCase):
+    def test_research_storage_command_is_unavailable(self) -> None:
+        output, error = io.StringIO(), io.StringIO()
+        with redirect_stdout(output), redirect_stderr(error):
+            with self.assertRaises(SystemExit) as raised:
+                xq.main(["research", "save", "capture.json", "--out", "history.json"])
+        self.assertEqual(raised.exception.code, 2)
+        self.assertEqual(output.getvalue(), "")
+        self.assertIn("invalid choice: 'research'", error.getvalue())
 
 
 class TestRenderMarketAndFundamentals(unittest.TestCase):

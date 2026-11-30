@@ -1,176 +1,124 @@
-# Xueqiu Skill (雪球全栈 Agent Skill)
+# Xueqiu Skill (雪球)
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
-[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB.svg)](https://www.python.org/)
-[![Dependencies: Zero](https://img.shields.io/badge/Dependencies-Zero-brightgreen.svg)](#)
-[![Modes: 13](https://img.shields.io/badge/Xueqiu%20Modes-13-orange.svg)](#quick-start)
+**Discover what investors are discussing, examine their reasoning, and challenge
+it with the strongest comments — through a real browser.**
 
-An open-source, scalable **Agent Skill + zero-dependency Python CLI** for researching **Xueqiu (雪球)**—covering **your personal watchlist (自选股), market quotes, K-line charts, trending stocks, financial statements, F10 profiles, stock discussions, KOL timelines, long-form columns, post comments, keyword search, and Cube (组合) rebalancing commentary**.
+An agent skill for **Chrome `/browser` and Firefox MCP**. Built around what makes
+Xueqiu distinctive: investor theses, industry observations, author replies, and
+disagreements that lead to better research questions. Not another stock-price feed.
 
-| Domain | Modes | What You Get |
-| :--- | :--- | :--- |
-| **Watchlist & Market** | `watchlist`, `quote`, `kline`, `hot-stocks` | Your personal 自选股 groups + remarks + live quotes, single/batch valuation (PE/PB/PS/dividend yield/52W), OHLCV K-lines, CN/HK/US/Global hot lists |
-| **Fundamentals & F10** | `financials`, `f10` | Indicators, income/balance/cash-flow statements (`cn`/`hk`/`us` auto-detected), company profile & top holders |
-| **Social & Columns** | `stock-posts`, `user-posts`, `user-articles`, `post`, `post-comments`, `search-posts` | Ticker discussions, KOL timelines, long-form articles, nested comments, keyword search, spam dedup |
-| **Portfolios (Cubes)** | `cube-rebalancing` | Cube (`ZH...`) weight shifts, trade prices, and manager rebalancing commentary |
+## See It in Action
 
-### Why This Architecture?
-Older Xueqiu libraries (`pysnowball`, `xueqiu-api`) rely on manually copying `xq_a_token` cookies into raw HTTP scripts—which now routinely hit **Aliyun WAF HTML verification pages** on `xueqiu.com` social endpoints and break whenever tokens expire.
+> Pull the first 10 posts from the homepage 热门 feed. Summarize all ten,
+> then deeply analyze just one using its comments and author replies.
+> Close the temporary tabs when done.
 
-**`xueqiu-skill`** takes a cleaner, browser-session-first approach that scales across all of Xueqiu:
-- **Zero manual cookie copying** — runs directly inside your already-logged-in Chrome tab via your agent's browser session (or a 1-paste Chrome DevTools Console fallback).
-- **Full-Xueqiu coverage (13 modes)** — combine **personal watchlist + market data + financials + F10** (`watchlist`, `quote`, `kline`, `hot-stocks`, `financials`, `f10`) with **social intelligence & Cubes** (`stock-posts`, `user-posts`, `user-articles`, `post`, `post-comments`, `search-posts`, `cube-rebalancing`).
-- **Zero dependencies & 100% offline CLI** — `xq.py` uses Python 3.10+ stdlib only to normalize URLs/tickers, build ready-to-run JS snippets (`build-js`), deduplicate copy-paste spam, filter noise, and render clean Markdown or JSON (`render`).
-- **Cross-agent compatible** — follows the standard `skills/<name>/SKILL.md` layout (Antigravity, Claude Code, Codex, Cursor, `npx skills`).
+https://github.com/user-attachments/assets/71fd8a38-ce0c-4359-b9d5-7e8d8d946a81
 
----
+*10-second edit of a real Firefox session: new-tab opening sequences, followed
+by the resulting ten-post digest and single-post analysis. Waiting and reading
+time are cut; this is not a ten-second runtime claim.*
 
-## Installation
+The full workflow:
 
-### Via `skills` CLI (Cross-Agent)
+1. **Discover ten posts.** Capture the first ten unique posts displayed in
+   homepage **热门**, preserving feed order and exact source links.
+2. **Read without tab clutter.** Open one post, read its full body, close its
+   temporary tab, and return to the same feed. Preserve your existing tabs.
+3. **Go deep on one.** Compare the selected author's claims with substantive
+   comments and replies. Separate evidence, assumptions, and unanswered questions.
+4. **Return a cited brief.** Ten concise summaries, one focused analysis, and
+   concrete facts to verify — directly in the conversation.
+
+“Top ten” means the feed shown at capture time, not an official fixed ranking.
+
+## What You Can Ask
+
+| Ask | Get |
+| :--- | :--- |
+| “Summarize the top 10 trending posts; analyze only one in depth.” | A linked discovery digest plus one claim/comment deep dive |
+| “Extract the thesis and strongest objections from this post: `<URL>`.” | Claims, assumptions, catalysts, counterarguments, and verification questions |
+| “Compare the arguments about domestic AI packaging demand.” | Supporting, opposing, and conditional cases; shared sources and real disagreements |
+| “Summarize this author's investment reasoning.” | A bounded sample of stated theses and decision rationales |
+| “Explain the reasoning behind this Cube's adjustments.” | Disclosed decisions and commentary, without assuming real trades or holdings |
+
+For example, the demo's deep dive turns a bullish company thesis into three
+specific questions: **where profits come from, when growth materializes, and
+whether the price already reflects it**. Comments add competing explanations,
+not just a bullish/bearish vote count.
+
+## How It Works
+
+- **Your browser choice.** Reuse your explicit or saved choice; otherwise ask
+  once between Chrome and Firefox. Never silently switch browsers.
+- **Visible UI only.** Navigate, click, scroll, and read displayed content.
+  No token/cookie extraction, API requests, hidden state, or injected JavaScript —
+  including `fetch()` inside a browser.
+- **Evidence before conclusions.** Cite posts and comment threads, distinguish
+  community claims from verified facts, and avoid counting reposts as independent
+  confirmation. External primary-source checks happen only when requested.
+- **Stateless research.** No local research files, snapshots, database, or Python
+  dependency for the research workflow. Browser login profiles and preferences
+  are separate; an explicitly requested demo recording is optional.
+
+Xueqiu's anti-bot protection makes copied credentials plus HTTP requests an
+unsupported, unreliable route. This skill does not bypass it: **login or
+verification pauses automation** until you resolve the gate manually. Missing
+content and cleanup failures are reported, not silently replaced or hidden.
+
+## Get Started
+
+Install the skill:
+
 ```bash
 npx skills add ArchyYang/xueqiu-skill
 ```
 
-### Workspace Skill (Antigravity / Codex `.agents/skills`)
-```bash
-git clone https://github.com/ArchyYang/xueqiu-skill.git
-mkdir -p /path/to/your-workspace/.agents/skills
-ln -s /path/to/xueqiu-skill/skills/xueqiu \
-  /path/to/your-workspace/.agents/skills/xueqiu
-```
+Then ask your agent:
 
-### Global Personal Skill
-```bash
-# Antigravity
-ln -s /path/to/xueqiu-skill/skills/xueqiu ~/.gemini/skills/xueqiu
+> 用 Firefox 获取雪球首页热门前 10 篇，按顺序列出作者、链接和简要内容，
+> 只选其中 1 篇深入分析正文与评论，完成后关闭临时标签页。
 
-# Claude Code
-ln -s /path/to/xueqiu-skill/skills/xueqiu ~/.claude/skills/xueqiu
-```
+### Firefox MCP
 
----
+Requires Firefox and Node.js 20.19+. Use a dedicated persistent profile so the
+agent does not attach to your everyday Firefox. Sign in manually when prompted.
 
-## Quick Start
-
-### Option 1: Automatic Agent Mode (Antigravity `/browser` or Chrome Remote Debugging)
-1. Stay logged in to [xueqiu.com](https://xueqiu.com) in Chrome.
-2. Enable Chrome remote debugging once at `chrome://inspect/#remote-debugging`.
-3. Ask your agent directly (with `/browser`):
-   - *"/browser Pull SH600519 quote, recent financials, and top Xueqiu discussions—give me a bull-vs-bear research brief."*
-   - *"/browser Show today's top 20 hot CN stocks on Xueqiu."*
-   - *"/browser Digest Xueqiu user `8152922548`'s posts and articles since 2026-01-01."*
-   - *"/browser Archive `https://xueqiu.com/8152922548/298765432` with its top comments as a Markdown knowledge card."*
-   - *"/browser Check the latest rebalancing commentary for Cube `ZH123456`."*
-
-### Option 1B: Automatic Firefox Mode (`@mozilla/firefox-mcp`)
-Works in **Antigravity, Claude Code, Cursor, or any MCP-compatible agent**—add Mozilla's official Firefox MCP server once to your `mcp_config.json` (e.g. `~/.gemini/config/mcp_config.json` for Antigravity).
-
-**Mode 1 (Recommended — attach to your existing logged-in Firefox, zero extra windows):**
-```json
-{
-  "mcpServers": {
-    "firefox": {
-      "command": "npx",
-      "args": ["-y", "@mozilla/firefox-mcp@latest", "--connectExisting", "--marionettePort", "2828", "--tools", "pages", "snapshot", "input", "console", "script"]
-    }
-  }
-}
-```
-Start Firefox with remote ports enabled:
-```bash
-/Applications/Firefox.app/Contents/MacOS/firefox --marionette --remote-debugging-port &
-```
-
-**Mode 2 (Isolated persistent profile — keeps your daily Firefox separate):**
-Replace `"--connectExisting", "--marionettePort", "2828"` with `"--autoProfile"` (log in to [xueqiu.com](https://xueqiu.com) once in that window, then optionally add `"--headless"`).
-
-Once connected, just ask your agent directly (*"Check my Xueqiu watchlist"* or *"Pull SH600519 quote, financials, and discussions"*). Zero copy-pasting!
-
-### Option 2: 1-Paste DevTools Console Workflow (Firefox, Safari, Edge, Brave, Arc, or Any Terminal)
-Works in **any modern browser**—on first run, the Skill asks you to pick your browser from a dropdown and saves your preference (`xq.py config set-browser <browser>`) so you get exact shortcuts for your browser:
+For Copilot CLI on macOS/Linux:
 
 ```bash
-XQ="python3 skills/xueqiu/scripts/xq.py"
-
-# Optional: save your preferred browser once (chrome | firefox | safari | edge | brave | arc)
-$XQ config set-browser firefox
-
-# 1. Generate a ready-to-paste snippet for any mode:
-$XQ build-js quote SH600519 | pbcopy
-$XQ build-js stock-posts 600519 --sort reply --pages 2 | pbcopy
-
-# 2. Paste into your browser's DevTools Console on your logged-in https://xueqiu.com tab
-#    (Firefox: Cmd+Opt+K, type `allow pasting` once; Safari: Cmd+Opt+C; Chrome/Edge/Brave/Arc: Cmd+Opt+J)
-#    The snippet auto-copies compact JSON via copy().
-
-# 3. Filter, deduplicate, and render cleanly to Markdown (or --format json):
-pbpaste | $XQ render - --heading "SH600519 Research" --min-likes 5 --original-only
+copilot mcp add xueqiu-firefox --timeout 60000 -- \
+  npx -y @mozilla/firefox-mcp@0.11.1 \
+  --profilePath "$HOME/.firefox-mcp/xueqiu" \
+  --tools pages snapshot input screenshot
 ```
 
-All 13 `build-js` modes:
-```bash
-# Watchlist, Market & Sentiment
-$XQ build-js watchlist
-$XQ build-js quote "SH600519,00700,AAPL"
-$XQ build-js kline 600519 --period day --count 30
-$XQ build-js hot-stocks --market cn --count 20
+Other MCP hosts can register the same server command and arguments. Use an
+absolute profile path in Windows or JSON configuration. Preserve existing
+configuration, reconnect after changes, and use only one client per profile.
+Do not enable `script`, `network`, or privileged tools.
 
-# Fundamentals & F10
-$XQ build-js financials 600519 --statement indicator --count 8
-$XQ build-js financials 600519 --statement income --report-type Q4 --count 6
-$XQ build-js f10 600519 --section company
-$XQ build-js f10 600519 --section top_holders
+For an explicitly requested recording, Firefox 154+ supports adding `screencast`
+to the tool list. It records an individual page viewport, not the desktop or
+every tab automatically; stop recordings before closing their tabs.
 
-# Social, Columns & Cubes
-$XQ build-js stock-posts 600519 --sort reply --pages 2
-$XQ build-js user-posts "https://xueqiu.com/u/8152922548" --pages 2
-$XQ build-js user-articles 8152922548 --pages 1
-$XQ build-js post "https://xueqiu.com/8152922548/298765432" --include-comments
-$XQ build-js post-comments "https://xueqiu.com/8152922548/298765432" --pages 2
-$XQ build-js search-posts "出海 产能" --symbol 300750 --sort reply
-$XQ build-js cube-rebalancing ZH123456 --pages 1
-```
+### Chrome `/browser`
 
----
+Use your host's Chrome `/browser` bridge and follow its connection instructions.
+The same UI-only research and tab-cleanup workflow applies. Not every agent host
+provides `/browser`; the skill checks availability rather than assuming it exists.
 
-## Repository Structure
+Detailed behavior: [skill runbook](skills/xueqiu/SKILL.md) ·
+[research protocol](skills/xueqiu/references/research_workflow.md) ·
+[output templates](skills/xueqiu/references/output_templates.md).
 
-```text
-xueqiu-skill/
-├── README.md
-├── LICENSE
-├── skills/
-│   └── xueqiu/
-│       ├── SKILL.md                        # Agent skill runbook
-│       ├── scripts/
-│       │   └── xq.py                       # Zero-dependency offline CLI (parse-url, build-js, render)
-│       └── references/
-│           ├── browser_extract.js          # In-tab browser extractor (13 modes, slimmed payloads)
-│           ├── endpoints.md                # All Xueqiu endpoints, flags & symbol conventions
-│           └── output_templates.md         # Bull/Bear, KOL Digest, Knowledge Card, Cube templates
-└── tests/
-    └── test_xq.py                          # Unit tests (zero network required)
-```
+## Responsible Use
 
----
-
-## Running Tests
-
-```bash
-python3 -m unittest discover -s tests -v
-node --check skills/xueqiu/references/browser_extract.js
-```
-
----
-
-## Responsible Use & Disclaimer
-
-- For **personal research and educational use** with your own authenticated Xueqiu account.
-- Intentionally contains **no** CAPTCHA solving, WAF evasion, or anti-bot bypass mechanisms. If Xueqiu prompts for login or verification, the extractor stops cleanly.
-- Keep pagination modest (`pages <= 5`, polite pacing built in) and respect Xueqiu's Terms of Service and authors' copyrights.
-- Not affiliated with Xueqiu (雪球). Nothing synthesized constitutes investment advice.
+Use your own account for personal research. Keep collection bounded, respect
+Xueqiu's terms and authors' copyrights, and never bypass access gates.
+Community claims and demo content are not verified investment advice.
+Not affiliated with Xueqiu.
 
 ## License
 
-[MIT](./LICENSE)
+[MIT](LICENSE)

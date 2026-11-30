@@ -3,16 +3,13 @@
 xq.py — Zero-dependency, 100% offline/sandbox-safe companion CLI for the
 Xueqiu (雪球) Agent Skill (`ArchyYang/xueqiu-skill`).
 
-Supports all Xueqiu research domains via the user's logged-in Chrome session
-(browser subagent or DevTools Console):
-  - Social & Cubes:  post, stock-posts, user-posts, user-articles,
-                     post-comments, search-posts, cube-rebalancing
-  - Market & Hot:    quote (single/batch), kline, hot-stocks
-  - Fundamentals:    financials (indicator/income/balance/cash_flow), f10
+Live research uses Chrome /browser or Firefox MCP UI tools only. This helper normalizes URLs
+and renders existing saved exports; it does not access the website.
+Thesis cards and debate briefs are synthesized in-session without this helper.
 
 Commands:
   1. `parse-url` — Normalize any Xueqiu URL, ticker, user ID, post ID, or Cube.
-  2. `build-js`  — Generate a ready-to-run JS snippet (`xqExtract`) + target URL.
+  2. `build-js`  — Retired; exits with a browser UI migration message.
   3. `render`    — Filter, deduplicate, and render captured JSON to Markdown/JSON.
                    (Alias: `import-json`)
 
@@ -41,8 +38,6 @@ from typing import Any
 # Constants
 # ---------------------------------------------------------------------------
 
-SCRIPT_DIR = Path(__file__).resolve().parent
-BROWSER_EXTRACT_JS = SCRIPT_DIR.parent / "references" / "browser_extract.js"
 CONFIG_DIR = Path(os.environ.get("XUEQIU_CONFIG_DIR", Path.home() / ".config" / "xueqiu-skill"))
 CONFIG_FILE = CONFIG_DIR / "config.json"
 FALLBACK_CONFIG_FILE = Path("/tmp/xueqiu-skill-config.json")
@@ -53,7 +48,7 @@ BROWSER_META: dict[str, dict[str, Any]] = {
         "supports_browser_subagent": True,
         "console_shortcut_mac": "Cmd+Opt+J",
         "console_shortcut_win": "Ctrl+Shift+J",
-        "first_time_note": "For automatic `/browser` mode, enable remote debugging once at chrome://inspect/#remote-debugging.",
+        "first_time_note": "Use the host's Chrome /browser bridge when available. Follow its connection instructions and use visible-page UI tools only, never scripts or API calls.",
     },
     "firefox": {
         "label": "Firefox",
@@ -63,9 +58,10 @@ BROWSER_META: dict[str, dict[str, Any]] = {
         "console_shortcut_win": "Ctrl+Shift+K",
         "first_time_note": (
             "For automatic Firefox mode, configure Mozilla's official `@mozilla/firefox-mcp` "
-            "(`--autoProfile --tools pages snapshot input console script`) in mcp_config.json "
-            "and log in to xueqiu.com once in that profile. For manual 1-paste Web Console, "
-            "type `allow pasting` once."
+            "with a dedicated persistent profile. The tested @mozilla/firefox-mcp@0.11.1 "
+            "supports `--profilePath <absolute-xueqiu-profile-path> --tools pages snapshot input screenshot`; "
+            "verify flags with --help when upgrading. Log in yourself in that separate window when prompted. "
+            "Use UI navigation and displayed content only; do not enable script or network tools."
         ),
     },
     "safari": {
@@ -73,28 +69,28 @@ BROWSER_META: dict[str, dict[str, Any]] = {
         "supports_browser_subagent": False,
         "console_shortcut_mac": "Cmd+Opt+C",
         "console_shortcut_win": "N/A",
-        "first_time_note": "Enable Safari → Settings → Advanced → 'Show features for web developers' once.",
+        "first_time_note": "Legacy preference only. Choose Chrome /browser or Firefox MCP for UI-only Xueqiu research.",
     },
     "edge": {
         "label": "Microsoft Edge",
         "supports_browser_subagent": False,
         "console_shortcut_mac": "Cmd+Opt+J",
         "console_shortcut_win": "Ctrl+Shift+J",
-        "first_time_note": "Paste in DevTools Console on your logged-in https://xueqiu.com tab.",
+        "first_time_note": "Legacy preference only. Choose Chrome /browser or Firefox MCP for UI-only Xueqiu research.",
     },
     "brave": {
         "label": "Brave",
         "supports_browser_subagent": False,
         "console_shortcut_mac": "Cmd+Opt+J",
         "console_shortcut_win": "Ctrl+Shift+J",
-        "first_time_note": "Paste in DevTools Console on your logged-in https://xueqiu.com tab.",
+        "first_time_note": "Legacy preference only. Choose Chrome /browser or Firefox MCP for UI-only Xueqiu research.",
     },
     "arc": {
         "label": "Arc",
         "supports_browser_subagent": False,
         "console_shortcut_mac": "Cmd+Opt+J",
         "console_shortcut_win": "Ctrl+Shift+J",
-        "first_time_note": "Paste in DevTools Console on your logged-in https://xueqiu.com tab.",
+        "first_time_note": "Legacy preference only. Choose Chrome /browser or Firefox MCP for UI-only Xueqiu research.",
     },
 }
 
@@ -493,129 +489,16 @@ def _fin_val(cell: Any) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Browser Snippet Builder (`build-js`)
+# Retired Browser Snippet Builder (`build-js`)
 # ---------------------------------------------------------------------------
 
 def build_extract_spec(args: argparse.Namespace) -> dict[str, Any]:
-    """Build canonical target page_url (https://xueqiu.com/...) + xqExtract options."""
-    mode = args.mode
-    opts: dict[str, Any] = {
-        "mode": mode,
-        "count": args.count,
-        "pages": args.pages,
-        "delayMs": args.delay_ms,
-    }
-    page_url = "https://xueqiu.com/"
-
-    if mode == "watchlist":
-        opts["pid"] = args.pid
-        opts["count"] = args.count if args.count != 20 else 1000
-        opts["withQuotes"] = not args.no_quotes
-        page_url = "https://xueqiu.com/"
-
-    elif mode == "quote":
-        if not args.target:
-            raise XqError("quote requires a ticker (or comma-separated tickers) / /S/... URL")
-        sym = normalize_symbol(args.target)
-        opts["symbol"] = sym
-        first = sym.split(",")[0]
-        page_url = f"https://xueqiu.com/S/{first}"
-
-    elif mode == "kline":
-        if not args.target:
-            raise XqError("kline requires a ticker or /S/... URL")
-        sym = normalize_symbol(args.target)
-        opts["symbol"] = sym
-        opts["period"] = args.period
-        opts["adjust"] = args.adjust
-        page_url = f"https://xueqiu.com/S/{sym}"
-
-    elif mode == "hot-stocks":
-        opts["market"] = args.market or "global"
-        page_url = "https://xueqiu.com/"
-
-    elif mode == "financials":
-        if not args.target:
-            raise XqError("financials requires a ticker or /S/... URL")
-        sym = normalize_symbol(args.target)
-        opts["symbol"] = sym
-        opts["market"] = args.market or infer_market(sym)
-        opts["statement"] = args.statement
-        opts["reportType"] = args.report_type
-        page_url = f"https://xueqiu.com/S/{sym}"
-
-    elif mode == "f10":
-        if not args.target:
-            raise XqError("f10 requires a ticker or /S/... URL")
-        sym = normalize_symbol(args.target)
-        opts["symbol"] = sym
-        opts["market"] = args.market or infer_market(sym)
-        opts["section"] = args.section
-        page_url = f"https://xueqiu.com/S/{sym}"
-
-    elif mode == "post":
-        if args.target:
-            parsed = parse_xueqiu_url(args.target)
-            if parsed["post_id"]:
-                opts["postId"] = parsed["post_id"]
-                page_url = parsed["page_url"]
-            elif args.target.strip().isdigit():
-                opts["postId"] = args.target.strip()
-        opts["includeComments"] = bool(args.include_comments)
-        opts["asc"] = bool(args.asc)
-
-    elif mode == "stock-posts":
-        if not args.target:
-            raise XqError("stock-posts requires a target ticker or /S/... URL")
-        sym = normalize_symbol(args.target)
-        opts["symbol"] = sym
-        opts["sort"] = args.sort
-        opts["source"] = args.source
-        page_url = f"https://xueqiu.com/S/{sym}"
-
-    elif mode in ("user-posts", "user-articles"):
-        if not args.target:
-            raise XqError(f"{mode} requires a numeric user_id or /u/... URL")
-        uid = normalize_user_id(args.target)
-        opts["userId"] = uid
-        page_url = f"https://xueqiu.com/u/{uid}"
-
-    elif mode == "post-comments":
-        if not args.target:
-            raise XqError("post-comments requires a post_id or /<uid>/<post_id> URL")
-        pid = normalize_post_id(args.target)
-        opts["postId"] = pid
-        opts["asc"] = bool(args.asc)
-        parsed = parse_xueqiu_url(args.target)
-        if parsed["kind"] == "post":
-            page_url = parsed["page_url"]
-
-    elif mode == "search-posts":
-        if not args.target:
-            raise XqError("search-posts requires a keyword query")
-        opts["query"] = args.target
-        opts["sort"] = args.sort
-        opts["source"] = args.source
-        if args.symbol:
-            sym = normalize_symbol(args.symbol)
-            opts["symbol"] = sym
-            page_url = f"https://xueqiu.com/S/{sym}"
-
-    elif mode == "cube-rebalancing":
-        if not args.target:
-            raise XqError("cube-rebalancing requires a cube symbol (ZH...) or /P/ZH... URL")
-        csym = normalize_cube_symbol(args.target)
-        opts["cubeSymbol"] = csym
-        page_url = f"https://xueqiu.com/P/{csym}"
-
-    else:
-        raise XqError(f"Unsupported mode: {mode}")
-
-    helper_src = BROWSER_EXTRACT_JS.read_text(encoding="utf-8")
-    opts_json = json.dumps(opts, ensure_ascii=False)
-    fn = f"async () => {{\n{helper_src}\nreturn await xqExtract({opts_json});\n}}"
-    script = f"({fn})();"
-    return {"mode": mode, "page_url": page_url, "opts": opts, "fn": fn, "script": script}
+    """Reject old callers rather than generating API-request scripts."""
+    raise XqError(
+        "build-js is retired. Use Chrome /browser or Firefox MCP UI tools to navigate, click, "
+        "scroll, and read displayed Xueqiu content. API requests and token/cookie "
+        "extraction are unsupported, including fetch() inside browser tabs."
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -768,13 +651,13 @@ def load_json_lenient(raw_text: str) -> Any:
 
 
 def import_browser_json(raw_data: Any) -> tuple[str, Any]:
-    """Detect payload shape from browser_extract.js or raw Xueqiu JSON and normalize."""
+    """Normalize existing saved exports; this never fetches live data."""
     if isinstance(raw_data, dict) and raw_data.get("ok") is False:
         reason = raw_data.get("reason") or "unknown"
         if reason == "login_required":
             raise AuthError(
                 "Browser tab is not logged in to Xueqiu (reason: login_required). "
-                "Log in to https://xueqiu.com in Chrome and retry."
+                "Log in to https://xueqiu.com in the selected browser profile, then retry."
             )
         if reason == "gated":
             raise GateError(
@@ -1118,12 +1001,12 @@ def render_f10_md(payload: dict[str, Any], heading: str) -> str:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="xq.py",
-        description="Browser-session companion CLI for the full Xueqiu (雪球) Agent Skill.",
+        description="Optional offline URL and legacy-export helper. Live research uses Chrome /browser or Firefox MCP UI tools only.",
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
     # config
-    p_cfg = sub.add_parser("config", help="Get or set the user's preferred browser for Xueqiu extraction")
+    p_cfg = sub.add_parser("config", help="Save a Chrome or Firefox UI preference; older browser choices require reselection")
     cfg_sub = p_cfg.add_subparsers(dest="cfg_cmd", required=True)
     cfg_sub.add_parser("get", help="Show saved browser preference and DevTools metadata")
     p_cfg_set = cfg_sub.add_parser("set-browser", help="Save preferred browser (chrome/firefox/safari/edge/brave/arc)")
@@ -1135,7 +1018,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_parse.add_argument("input", help="Xueqiu URL, ticker, or cube symbol")
 
     # build-js
-    p_js = sub.add_parser("build-js", help="Generate a ready-to-run browser JS snippet + target page URL")
+    p_js = sub.add_parser("build-js", help="Retired: use Chrome /browser or Firefox MCP UI tools, not API-request scripts")
     p_js.add_argument(
         "mode",
         choices=[
@@ -1183,7 +1066,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_ren = sub.add_parser(
         "render",
         aliases=["import-json"],
-        help="Normalize, filter, and render JSON exported from Chrome/DevTools",
+        help="Normalize, filter, and render JSON exported from the selected browser",
     )
     p_ren.add_argument("file", help="Path to JSON file, or '-' for stdin")
     p_ren.add_argument("--heading", default="Xueqiu Research Export", help="Markdown heading")
@@ -1227,12 +1110,7 @@ def main(argv: list[str] | None = None) -> int:
             return EXIT_OK
 
         if args.command == "build-js":
-            spec = build_extract_spec(args)
-            if args.json:
-                print(json.dumps(spec, ensure_ascii=False, indent=2))
-            else:
-                print(f"// Target URL: {spec['page_url']}\n{spec['script']}")
-            return EXIT_OK
+            build_extract_spec(args)
 
         if args.command in ("render", "import-json"):
             raw_text = sys.stdin.read() if args.file == "-" else Path(args.file).read_text(encoding="utf-8")
